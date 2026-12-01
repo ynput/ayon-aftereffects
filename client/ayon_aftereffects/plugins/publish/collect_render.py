@@ -23,6 +23,8 @@ class AERenderInstance(RenderInstance):
     app_version: str = attr.ib(default=None)
     publish_attributes: dict[str, Any] = attr.ib(default={})
     render_queue_file_paths: list[str] = attr.ib(default=[])
+    #: Frames the Render Queue item renders, None when it cannot be read.
+    render_queue_frame_count: int = attr.ib(default=None)
 
 
 class CollectAERender(publish.AbstractCollectRender):
@@ -138,6 +140,17 @@ class CollectAERender(publish.AbstractCollectRender):
                 continue
             render_item = render_queue[0]
 
+            # The Render Queue item renders its own time span, which can be
+            # shorter than the composition, e.g. a custom render range.
+            queue_frame_count = None
+            time_span_duration = getattr(
+                render_item, "time_span_duration", None
+            )
+            if time_span_duration:
+                queue_frame_count = max(
+                    1, int(round(time_span_duration * fps))
+                )
+
             instance_families = inst.data.get("families", [])
             if product_base_type not in instance_families:
                 instance_families.append(product_base_type)
@@ -176,6 +189,7 @@ class CollectAERender(publish.AbstractCollectRender):
                 render_queue_file_paths=[
                     item.file_name for item in render_queue
                 ],
+                render_queue_frame_count=queue_frame_count,
                 # The source instance this render instance replaces
                 source_instance=inst
             )

@@ -41,6 +41,9 @@ class AEItem(object):
     path = attr.ib(default=False)  # path to FootageItem to validate
     # list of composition Footage is in
     containing_comps = attr.ib(factory=list)
+    # render queue item time span, in seconds
+    time_span_start = attr.ib(default=None)
+    time_span_duration = attr.ib(default=None)
 
 
 class AfterEffectsServerStub():
@@ -825,7 +828,9 @@ class AfterEffectsServerStub():
                           d.get("is_placeholder"),
                           d.get("uuid"),
                           d.get("path"),
-                          d.get("containing_comps"),)
+                          d.get("containing_comps"),
+                          d.get("time_span_start"),
+                          d.get("time_span_duration"),)
 
             ret.append(item)
         return ret
