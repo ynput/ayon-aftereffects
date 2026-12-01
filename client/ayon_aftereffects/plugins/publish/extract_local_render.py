@@ -35,11 +35,20 @@ class ExtractLocalRender(publish.Extractor):
             raise ValueError("No file extension set in Render Queue")
 
         comp_id = instance.data['comp_id']
+        # Only the first output module is redirected to the staging directory
+        # by the renderer, so its files are the only ones the estimate can see.
+        output_paths = instance.data["render_queue_file_paths"][:1]
+        frame_count = instance.data.get("render_queue_frame_count")
+        if frame_count:
+            frame_start, frame_end = 0, frame_count - 1
+        else:
+            frame_start = instance.data.get("frameStart")
+            frame_end = instance.data.get("frameEnd")
         progress = RenderProgress(
             staging_dir,
-            instance.data["render_queue_file_paths"],
-            frame_start=instance.data.get("frameStart"),
-            frame_end=instance.data.get("frameEnd"),
+            output_paths,
+            frame_start=frame_start,
+            frame_end=frame_end,
         )
         self._render_with_progress(
             instance, stub, staging_dir, comp_id, progress

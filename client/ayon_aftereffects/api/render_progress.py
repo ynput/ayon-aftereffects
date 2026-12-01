@@ -10,6 +10,7 @@ be tested on its own (see ``tests/test_render_progress.py``).
 """
 import os
 import threading
+import urllib.parse
 
 
 class RenderProgress:
@@ -47,6 +48,10 @@ class RenderProgress:
             frame_count = max(0, int(frame_end) - int(frame_start) + 1)
 
         for path in output_paths or []:
+            # Render queue paths are file URLs. The brackets of a frame token
+            # are percent-encoded ("%5B#####%5D") and some AE versions encode
+            # the hashes too ("%23"), so decode before classifying.
+            path = urllib.parse.unquote(path or "")
             extension = os.path.splitext(path)[1].lower()
             if extension:
                 self._extensions.add(extension)

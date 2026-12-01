@@ -109,8 +109,30 @@ def test_extra_files_are_clamped():
         assert progress.percent == 100.0
 
 
+def test_uri_encoded_sequence_is_measurable():
+    """Encoded frame tokens still count as a sequence."""
+    with tempfile.TemporaryDirectory() as tmp:
+        for path in (
+            "comp_%5B#####%5D.exr",
+            "comp_%5B%23%23%23%23%23%5D.exr",
+        ):
+            progress = RenderProgress(tmp, [path], 1, 5)
+            assert progress.total == 5, path
+            assert progress.is_measurable, path
+
+        _write(tmp, "comp_00001.exr")
+        progress = RenderProgress(
+            tmp, ["comp_%5B#####%5D.exr"], 1, 5
+        )
+        assert progress.done == 1
+
+
 def test_multiple_output_modules():
-    """A sequence per output module adds up, a movie counts as one file."""
+    """Paths add up, a movie counts as one file.
+
+    The extractor passes only the first Output Module, since the renderer
+    redirects only that one to the staging directory.
+    """
     with tempfile.TemporaryDirectory() as tmp:
         progress = RenderProgress(tmp, [EXR_SEQUENCE, MOVIE], 1, 3)
         assert progress.total == 4
