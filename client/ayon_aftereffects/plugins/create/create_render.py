@@ -7,11 +7,9 @@ from ayon_core.pipeline import (
     CreatorError
 )
 from ayon_core.lib import prepare_template_data
-from ayon_core.pipeline.context_tools import get_current_project_settings
 from ayon_core.pipeline.create import PRODUCT_NAME_ALLOWED_SYMBOLS
 
 from ayon_aftereffects import api
-from ayon_aftereffects.api import output_module
 from ayon_aftereffects.api.pipeline import cache_and_get_instances
 from ayon_aftereffects.api.lib import set_settings
 
