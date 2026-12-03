@@ -112,9 +112,9 @@ class ValidateOutputModule(
     def repair(cls, instance):
         """Write the Output Module settings the instance should have.
 
-        A plain method, not a classmethod: `RepairAction` calls it on the
-        plugin object, so `self.presets` is the project configured list
-        rather than the empty class default.
+        A classmethod: `RepairAction` calls it on the plugin class, not
+        on an instance. AYON applies project settings to the class
+        attributes, so `cls.presets` is the project configured list.
 
         Args:
             instance (pyblish.api.Instance): Publish instance.
