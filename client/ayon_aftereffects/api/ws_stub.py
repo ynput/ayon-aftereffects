@@ -95,6 +95,14 @@ class AfterEffectsServerStub():
 
         return self._handle_return(res)
 
+    def new_project(self):
+        """Closes the active project without saving and starts a new one."""
+        res = self.websocketserver.call_on_client(
+            self, "AfterEffects.new_project"
+        )
+
+        return self._handle_return(res)
+
     def get_metadata(self):
         """
             Get complete stored JSON with metadata from AE.Metadata.Label
