@@ -408,8 +408,12 @@ class AfterEffectsServerStub():
         return self._handle_return(res)
 
     def is_saved(self):
-        # TODO
-        return True
+        """Returns True if the active project has no unsaved changes."""
+        res = self.websocketserver.call_on_client(
+            self, "AfterEffects.is_saved"
+        )
+
+        return self._handle_return(res)
 
     def set_label_color(self, item_id, color_idx):
         """

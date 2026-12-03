@@ -90,6 +90,9 @@ class AfterEffectsHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
 
         return True
 
+    def workfile_has_unsaved_changes(self):
+        return not self.stub.is_saved()
+
     def get_current_workfile(self):
         try:
             full_name = get_stub().get_active_document_full_name()
