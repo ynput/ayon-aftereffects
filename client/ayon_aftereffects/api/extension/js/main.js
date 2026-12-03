@@ -287,6 +287,24 @@ function main(websocket_url){
             });
     });
 
+    RPC.addRoute('AfterEffects.is_saved', function (data) {
+        log.warn('Server called client route "is_saved":', data);
+        return runEvalScript("isSaved()")
+            .then(function(result){
+                log.warn("is_saved: " + result);
+                return result;
+            });
+    });
+
+    RPC.addRoute('AfterEffects.new_project', function (data) {
+        log.warn('Server called client route "new_project":', data);
+        return runEvalScript("newProject()")
+            .then(function(result){
+                log.warn("new_project: " + result);
+                return result;
+            });
+    });
+
     RPC.addRoute('AfterEffects.get_render_info', function (data) {
         log.warn('Server called client route "get_render_info":', data);
         return runEvalScript("getRenderInfo(" + data.comp_id +")")

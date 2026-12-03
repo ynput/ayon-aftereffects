@@ -533,6 +533,21 @@ function saveAs(path){
     app.project.save(fp = new File(path));
 }
 
+function isSaved(){
+    /**
+     * Returns true if current project has no unsaved changes
+     */
+    return _prepareSingleValue(!app.project.dirty);
+}
+
+function newProject(){
+    /**
+     * Closes current project without saving and starts a new one
+     */
+    app.project.close(CloseOptions.DO_NOT_SAVE_CHANGES);
+    app.newProject();
+}
+
 function getRenderInfo(comp_id){
     /***
         Get info from render queue.
