@@ -4,7 +4,8 @@ import re
 import sys
 import json
 import contextlib
-import pyblish
+import pyblish.api
+import pyblish.util
 from typing import Union
 
 from ayon_core.pipeline.context_tools import get_current_task_entity
