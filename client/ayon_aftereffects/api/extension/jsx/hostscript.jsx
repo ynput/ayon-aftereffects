@@ -1110,6 +1110,7 @@ function render(target_folder, comp_id) {
     for (var i = 1; i <= renderQueue.numItems; ++i){
         queue_items.push(renderQueue.item(i));
     }
+    var rendered = [];
     for (var i = 0; i < queue_items.length; ++i){
         var render_item = queue_items[i];
         var composition = render_item.comp;
@@ -1129,6 +1130,11 @@ function render(target_folder, comp_id) {
                 targetFolder.create();
             }
 
+            rendered.push({
+                "item": render_item,
+                "file_info": om1.getSettings(
+                    GetSettingsFormat.STRING_SETTABLE)["Output File Info"]
+            });
             om1.file = new File(targetFolder.fsName + '/' + file_name);
         }else{
             if (render_item.status != RQItemStatus.DONE){
@@ -1138,8 +1144,23 @@ function render(target_folder, comp_id) {
 
     }
     app.beginSuppressDialogs();
-    app.project.renderQueue.render();
-    app.endSuppressDialogs(false);
+    try {
+        app.project.renderQueue.render();
+    } finally {
+        app.endSuppressDialogs(false);
+
+        // Point the output back to where it was before the render. A done
+        // or stopped item cannot be edited, so re-queue it first. Restore
+        // with setSettings, assigning a File drops non-ASCII characters.
+        for (var i = 0; i < rendered.length; ++i){
+            var item = rendered[i].item;
+            if (!_canEditOutput(item)){
+                item = _duplicate_with_settings(item);
+            }
+            item.outputModule(1).setSettings(
+                {"Output File Info": rendered[i].file_info});
+        }
+    }
 }
 
 function getRenderQueueComps() {
