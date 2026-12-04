@@ -619,27 +619,27 @@ function getAudioUrlForComp(comp_id){
      * Only single AVLayer is expected!
      * Used for collecting Audio
      *
+     * Layers without a source file, like precomps, are skipped.
+     *
      * Args:
      *    comp_id (int): id of composition
      * Return:
-     *    (str) with url to audio content
+     *    (str) with url to audio content, empty if there is none
      */
     var item = app.project.itemByID(comp_id);
     if (item){
-        for (i = 1; i <= item.numLayers; ++i){
+        for (var i = 1; i <= item.numLayers; ++i){
             var layer = item.layers[i];
-            if (layer instanceof AVLayer){
-                if (layer.hasAudio){
-                    source_url = layer.source.file.fsName.toString()
-                    return _prepareSingleValue(source_url);
-                }
+            if (layer instanceof AVLayer && layer.hasAudio &&
+                    layer.source instanceof FootageItem &&
+                    layer.source.file){
+                return _prepareSingleValue(layer.source.file.fsName);
             }
-
         }
     }else{
         return _prepareError("There is no composition with "+ comp_id);
     }
-
+    return _prepareSingleValue("");
 }
 
 function addItemAsLayerToComp(comp_id, item_id, found_comp){
