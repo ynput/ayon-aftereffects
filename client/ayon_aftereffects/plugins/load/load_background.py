@@ -72,8 +72,10 @@ class BackgroundLoader(api.AfterEffectsLoader):
         loaded_item_name = f"{folder_name}_{product_name}"
         # switching assets
         if namespace_from_container != loaded_item_name:
+            comps = stub.get_items(comps=True)
             loaded_item_name = self._get_unique_loaded_item_name(
-                stub, loaded_item_name)
+                stub, comps, loaded_item_name
+            )
         else:  # switching version - keep same name
             loaded_item_name = container["namespace"]
 
