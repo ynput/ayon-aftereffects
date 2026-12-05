@@ -197,9 +197,10 @@ class RenderCreator(Creator):
         profile_format = preset.get("format")
         if output_module.needs_manual_format(profile_format):
             self.log.warning(
-                "Output Module format '%s' cannot be applied from a script; "
-                "H.264 MP4 settings were applied instead. Switch the Output "
-                "Module of '%s' to '%s' manually in After Effects.",
+                "Output Module format '%s' cannot be set from a script due "
+                "to After Effects API limitations; H.264 MP4 settings were "
+                "applied instead. Switch the Output Module of '%s' to '%s' "
+                "manually in After Effects.",
                 profile_format,
                 product_name,
                 profile_format,
