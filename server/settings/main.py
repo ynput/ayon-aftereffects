@@ -59,6 +59,34 @@ DEFAULT_AFTEREFFECTS_SETTING = {
             "force_setting_values": True,
             "rename_comp_to_product_name": True,
             "sync_with_render_queue": False,
+            "output_module_profiles": [
+                {
+                    "name": "Default H.264",
+                    "folder_types": [],
+                    "task_types": [],
+                    "output": {
+                        "label": "H.264 MP4",
+                        "format": "H.264",
+                        "codec": "",
+                        "name_pattern": "{product_name}",
+                        "sequence": False,
+                        "padding": 5,
+                    },
+                },
+                {
+                    "name": "Compositing OpenEXR",
+                    "folder_types": [],
+                    "task_types": [],
+                    "output": {
+                        "label": "OpenEXR Sequence",
+                        "format": "OpenEXR",
+                        "codec": "",
+                        "name_pattern": "{product_name}_[#####]",
+                        "sequence": True,
+                        "padding": 5,
+                    },
+                },
+            ],
         }
     },
     "publish": AE_PUBLISH_PLUGINS_DEFAULTS,
