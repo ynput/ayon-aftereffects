@@ -202,8 +202,8 @@ class ValidateOutputModule(
             )
             return []
 
-        if not preset.get("label", {}).strip():
-            preset["label"] = profile.get("name", {})
+        if not preset.get("label", "").strip():
+            preset["label"] = profile.get("name", "")
         return [preset]
 
     @classmethod

@@ -225,6 +225,13 @@ def test_no_transient_data_skips_validation():
     assert ValidateOutputModule._get_presets(instance) == []
 
 
+def test_no_matching_profile_skips_validation():
+    STUB.modules = [_module("wrong.mov", "QuickTime")]
+    instance = _instance(None)
+    assert ValidateOutputModule._get_presets(instance) == []
+    ValidateOutputModule().process(instance)
+
+
 def test_profile_output_is_the_expected_preset():
     presets = ValidateOutputModule._get_presets(_instance(COMP_PROFILE))
     assert [p["format"] for p in presets] == ["OpenEXR"]
@@ -234,6 +241,8 @@ def test_empty_output_label_falls_back_to_profile_name():
     profile = dict(COMP_PROFILE, output=dict(EXR, label=""))
     presets = ValidateOutputModule._get_presets(_instance(profile))
     assert presets[0]["label"] == "Comp EXR"
+    # the stored profile is not modified
+    assert profile["output"]["label"] == ""
 
 
 def test_matching_output_module_passes():
@@ -340,20 +349,20 @@ def test_creator_without_task_uses_generic_profile():
     assert _profile_of(creator.added[0]) == DEFAULT_PROFILE
 
 
-def test_creator_stores_none_without_match():
+def test_creator_stores_empty_profile_without_match():
     creator = _creator([COMP_PROFILE])
     creator._add_new_instance(
         "renderMain", {"folderPath": "/shot", "task": "anim"}
     )
-    assert _profile_of(creator.added[0]) is None
+    assert _profile_of(creator.added[0]) == {}
 
 
-def test_creator_stores_none_without_profiles():
+def test_creator_stores_empty_profile_without_profiles():
     creator = _creator([])
     creator._add_new_instance(
         "renderMain", {"folderPath": "/shot", "task": "comp"}
     )
-    assert _profile_of(creator.added[0]) is None
+    assert _profile_of(creator.added[0]) == {}
 
 
 def test_creator_stores_a_copy():
@@ -389,6 +398,17 @@ def test_creator_updates_profile_when_task_changes():
     instance.data["task"] = "anim"
     creator.update_instances([(instance, _Changes("task"))])
     assert _profile_of(instance) == DEFAULT_PROFILE
+
+
+def test_creator_refreshes_missing_profile_on_update():
+    creator = _creator([DEFAULT_PROFILE, COMP_PROFILE])
+    creator._add_new_instance(
+        "renderMain", {"folderPath": "/shot", "task": "comp"}
+    )
+    instance = creator.added[0]
+    instance.transient_data.pop("output_module_profile")
+    creator.update_instances([(instance, _Changes("variant"))])
+    assert _profile_of(instance) == COMP_PROFILE
 
 
 def test_creator_keeps_profile_on_unrelated_change():

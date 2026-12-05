@@ -200,13 +200,26 @@ class RenderCreator(Creator):
             data=data,
             creator=self,
         )
-        new_instance.transient_data["output_module_profile"] = (
-            self._get_output_module_profile(
-                data.get("folderPath"), data.get("task")
-            )
-        )
+        self._set_output_module_profile(new_instance)
         api.get_stub().imprint(new_instance.id, new_instance.data_to_store())
         self._add_instance_to_context(new_instance)
+
+    def _set_output_module_profile(self, instance):
+        """Store the Output Module profile matching the instance context.
+
+        Transient data can be missing, for example for instances collected
+        from an older workfile or after a publisher reload, and it can be
+        stale after a context change. It is rewritten from the current
+        folder and task, and stored as an empty dict when no profile
+        matches so consumers can read it without null checks.
+
+        Args:
+            instance (CreatedInstance): Instance to update.
+        """
+        profile = self._get_output_module_profile(
+            instance.get("folderPath"), instance.get("task")
+        )
+        instance.transient_data["output_module_profile"] = profile or {}
 
     def _get_output_module_profile(self, folder_path, task_name):
         """Return the Output Module profile matching the instance context.
@@ -290,11 +303,7 @@ class RenderCreator(Creator):
                 instance = CreatedInstance.from_existing(
                     instance_data, self
                 )
-                instance.transient_data["output_module_profile"] = (
-                    self._get_output_module_profile(
-                        instance.get("folderPath"), instance.get("task")
-                    )
-                )
+                self._set_output_module_profile(instance)
                 self._add_instance_to_context(instance)
                 members = instance.data.get("members")
                 if members:
@@ -410,14 +419,14 @@ class RenderCreator(Creator):
         for created_inst, _changes in update_list:
             api.get_stub().imprint(created_inst.get("instance_id"),
                                    created_inst.data_to_store())
-            if {"folderPath", "task"} & set(_changes.changed_keys):
-                # context changed in the publisher, pick the profile again
-                created_inst.transient_data["output_module_profile"] = (
-                    self._get_output_module_profile(
-                        created_inst.get("folderPath"),
-                        created_inst.get("task"),
-                    )
-                )
+            if (
+                {"folderPath", "task"} & set(_changes.changed_keys)
+                or not created_inst.get(
+                    "transientData").get("output_module_profile", {})
+            ):
+                # The context changed, or the transient data is missing
+                # (older workfile, publisher reload): resolve it again.
+                self._set_output_module_profile(created_inst)
             name_change = _changes.get("productName")
             if self.rename_comp_to_product_name and name_change:
                 api.get_stub().rename_item(created_inst.data["members"][0],
