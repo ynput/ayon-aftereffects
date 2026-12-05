@@ -53,7 +53,7 @@ class RenderCreator(Creator):
     def _clean_composition_name(comp_name) -> str:
         """Strip characters that are not allowed in product names."""
         return re.sub(
-            "[^{}]+".format(PRODUCT_NAME_ALLOWED_SYMBOLS), "", comp_name
+            f"[^{PRODUCT_NAME_ALLOWED_SYMBOLS}]+", "", comp_name
         )
 
     @staticmethod

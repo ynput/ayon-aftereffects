@@ -159,13 +159,12 @@ def manual_format_message(index: int, expected: Any, actual: Any = "") -> str:
     Returns:
         Message used by validation, Repair and instance creation.
     """
-    used = "'{}'".format(actual) if actual else "another format"
+    used = f"'{actual}'" if actual else "another format"
     return (
-        "Output Module {} uses {}, expected '{}'. After Effects cannot "
-        "change the format from a script due to API limitations, so "
-        "switch the Output Module to '{}' manually.".format(
-            index, used, expected, expected
-        )
+        f"Output Module {index} uses {used}, expected '{expected}'. "
+        f"After Effects cannot change the format from a script due to "
+        f"API limitations, so switch the Output Module to "
+        f"'{expected}' manually."
     )
 
 
@@ -257,7 +256,7 @@ def describe_presets(presets: Iterable[Any]) -> str:
             details.append(codec)
         details.extend("." + ext for ext in extensions)
         if details:
-            label = "{} ({})".format(label, ", ".join(details))
+            label = f"{label} ({', '.join(details)})"
         labels.append(label)
 
     return "; ".join(labels) or "no presets configured"
@@ -490,10 +489,9 @@ def _repair_notes(
         return []
     label = preset["label"] or preset["format"] or "preset"
     return [
-        "Output Module {}: format or codec does not match '{}'; Repair "
-        "applies an Output Module template that writes it.".format(
-            index, label
-        )
+        f"Output Module {index}: format or codec does not match "
+        f"'{label}'; Repair applies an Output Module template that "
+        f"writes it."
     ]
 
 
@@ -521,9 +519,7 @@ def _validate_module(
             OutputProblem(
                 key="missing_name",
                 message=(
-                    "Output Module {} has no output file name set.".format(
-                        index
-                    )
+                    f"Output Module {index} has no output file name set."
                 ),
                 fields={"index": index},
             )
@@ -561,15 +557,13 @@ def _validate_module(
         )
         codec = _get(module, "codec", "")
         if codec:
-            configured = "{} / {}".format(configured, codec)
+            configured = f"{configured} / {codec}"
         return [
             OutputProblem(
                 key="not_allowed",
                 message=(
-                    "Output Module {} uses '{}', which is not an allowed "
-                    "output preset. Allowed: {}.".format(
-                        index, configured, allowed
-                    )
+                    f"Output Module {index} uses '{configured}', which is "
+                    f"not an allowed output preset. Allowed: {allowed}."
                 ),
                 fields={
                     "index": index,
@@ -605,11 +599,9 @@ def _validate_preset(
             OutputProblem(
                 key="appended",
                 message=(
-                    "Output Module {} wrote '{}': After Effects put the "
-                    "frame number after the extension because the file "
-                    "name has no [#####] frame token.".format(
-                        index, actual.name
-                    )
+                    f"Output Module {index} wrote '{actual.name}': After "
+                    f"Effects put the frame number after the extension "
+                    f"because the file name has no [#####] frame token."
                 ),
                 fields={"index": index, "actual": actual.name},
             )
@@ -619,13 +611,9 @@ def _validate_preset(
             OutputProblem(
                 key="extension",
                 message=(
-                    "Output Module {} writes '.{}', but '{}' allows "
-                    "{}.".format(
-                        index,
-                        actual.ext,
-                        label,
-                        ", ".join("." + ext for ext in extensions),
-                    )
+                    f"Output Module {index} writes '.{actual.ext}', but "
+                    f"'{label}' allows "
+                    f"{', '.join('.' + ext for ext in extensions)}."
                 ),
                 fields={
                     "index": index,
@@ -646,10 +634,9 @@ def _validate_preset(
                     OutputProblem(
                         key="sequence",
                         message=(
-                            "Output Module {} is a frame sequence, but '{}' "
-                            "has no [#####] frame token.".format(
-                                index, actual.name
-                            )
+                            f"Output Module {index} is a frame sequence, "
+                            f"but '{actual.name}' has no [#####] frame "
+                            f"token."
                         ),
                         fields={"index": index, "actual": actual.name},
                     )
@@ -660,10 +647,9 @@ def _validate_preset(
                 OutputProblem(
                     key="padding",
                     message=(
-                        "Output Module {} uses {} digit(s) for the frame "
-                        "number, expected {}.".format(
-                            index, actual.padding, preset["padding"]
-                        )
+                        f"Output Module {index} uses {actual.padding} "
+                        f"digit(s) for the frame number, expected "
+                        f"{preset['padding']}."
                     ),
                     fields={
                         "index": index,
@@ -678,8 +664,8 @@ def _validate_preset(
             OutputProblem(
                 key="single_file",
                 message=(
-                    "Output Module {} writes a frame sequence, but '{}' "
-                    "is a single file preset.".format(index, label)
+                    f"Output Module {index} writes a frame sequence, but "
+                    f"'{label}' is a single file preset."
                 ),
                 fields={"index": index, "actual": actual.name},
             )
@@ -699,10 +685,8 @@ def _validate_preset(
                 OutputProblem(
                     key="name",
                     message=(
-                        "Output Module {} writes '{}', expected "
-                        "'{}'.".format(
-                            index, actual.name, expected_display
-                        )
+                        f"Output Module {index} writes '{actual.name}', "
+                        f"expected '{expected_display}'."
                     ),
                     fields={
                         "index": index,
@@ -719,12 +703,9 @@ def _validate_preset(
                 OutputProblem(
                     key="format",
                     message=(
-                        "Output Module {} uses format '{}', expected "
-                        "'{}'.".format(
-                            index,
-                            _get(module, "format"),
-                            preset["format"],
-                        )
+                        f"Output Module {index} uses format "
+                        f"'{_get(module, 'format')}', expected "
+                        f"'{preset['format']}'."
                     ),
                     fields={
                         "index": index,
@@ -740,12 +721,9 @@ def _validate_preset(
                 OutputProblem(
                     key="codec",
                     message=(
-                        "Output Module {} uses codec '{}', expected "
-                        "'{}'.".format(
-                            index,
-                            _get(module, "codec"),
-                            preset["codec"],
-                        )
+                        f"Output Module {index} uses codec "
+                        f"'{_get(module, 'codec')}', expected "
+                        f"'{preset['codec']}'."
                     ),
                     fields={
                         "index": index,
@@ -786,13 +764,11 @@ def _plan_name(
     note = ""
     if preset["extensions"] and extension not in preset["extensions"]:
         current = "." + extension if extension else "no extension"
+        allowed = ", ".join("." + ext for ext in preset["extensions"])
         note = (
-            "Output Module {} is left with {}, which the preset does not "
-            "list ({}). Fix the format, so the extension follows it.".format(
-                index,
-                current,
-                ", ".join("." + ext for ext in preset["extensions"]),
-            )
+            f"Output Module {index} is left with {current}, which the "
+            f"preset does not list ({allowed}). Fix the format, so the "
+            f"extension follows it."
         )
 
     file_name = _name_from_pattern(product_name, preset, extension)
@@ -871,7 +847,7 @@ def _name_from_pattern(
         if _SEQUENCE_TOKEN_RE.search(stem):
             stem = _SEQUENCE_TOKEN_RE.sub("[" + hashes + "]", stem)
         else:
-            stem = "{}_[{}]".format(stem, hashes)
+            stem = f"{stem}_[{hashes}]"
     elif _SEQUENCE_TOKEN_RE.search(stem):
         # A token in a single file preset is a configuration mistake. The
         # sequence flag wins, otherwise the name it produces is rejected by

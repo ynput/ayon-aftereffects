@@ -869,7 +869,7 @@ class AfterEffectsServerStub():
             try:
                 parsed = json.loads(res)
             except json.decoder.JSONDecodeError:
-                raise ValueError("Received broken JSON {}".format(res))
+                raise ValueError(f"Received broken JSON {res}")
 
             if not parsed:  # empty list
                 return parsed
@@ -902,7 +902,7 @@ class AfterEffectsServerStub():
             try:
                 payload = json.loads(payload)
             except json.decoder.JSONDecodeError:
-                raise ValueError("Received broken JSON {}".format(payload))
+                raise ValueError(f"Received broken JSON {payload}")
 
         if isinstance(payload, dict):
             payload = [payload]
