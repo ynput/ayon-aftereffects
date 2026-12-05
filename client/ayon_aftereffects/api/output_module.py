@@ -162,8 +162,10 @@ def manual_format_message(index: int, expected: Any, actual: Any = "") -> str:
     used = "'{}'".format(actual) if actual else "another format"
     return (
         "Output Module {} uses {}, expected '{}'. After Effects cannot "
-        "change the format from a script, so switch the Output Module to "
-        "'{}' manually.".format(index, used, expected, expected)
+        "change the format from a script due to API limitations, so "
+        "switch the Output Module to '{}' manually.".format(
+            index, used, expected, expected
+        )
     )
 
 
