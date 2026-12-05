@@ -103,6 +103,10 @@ class _Stub:
     def get_output_module_info(self, comp_id):
         return self.modules
 
+    def apply_output_module(self, comp_id, index, extension="", codec=""):
+        self.applied.append((comp_id, index, extension))
+        return {"index": index, "extension": extension, "error": ""}
+
     def fix_output_module(self, comp_id, index, file_name, **_kwargs):
         self.writes.append((comp_id, index, file_name))
         return {"file_name": file_name}
@@ -363,6 +367,48 @@ def test_creator_stores_empty_profile_without_profiles():
         "renderMain", {"folderPath": "/shot", "task": "comp"}
     )
     assert _profile_of(creator.added[0]) == {}
+
+
+def test_creator_applies_output_module_profile():
+    creator = _creator([DEFAULT_PROFILE])
+    stub = _Stub([_module("renderMain.mov", "QuickTime")])
+    creator._apply_output_module_settings(
+        stub, 1, "renderMain", "local", DEFAULT_PROFILE
+    )
+    assert stub.applied == [(1, 1, "mp4")], stub.applied
+    assert stub.writes == [(1, 1, "renderMain.mp4")], stub.writes
+
+
+def test_creator_warns_about_manual_format():
+    creator = _creator([COMP_PROFILE])
+    stub = _Stub([_module("renderMain.mov", "QuickTime")])
+    creator._apply_output_module_settings(
+        stub, 1, "renderMain", "local", COMP_PROFILE
+    )
+    assert stub.applied == [(1, 1, "mp4")], stub.applied
+    assert stub.writes == [(1, 1, "renderMain.mp4")], stub.writes
+    assert any(
+        "H.264 MP4" in message and "manually" in message
+        for message in creator.log.messages
+    ), creator.log.messages
+
+
+def test_creator_skips_profile_for_existing_frames():
+    creator = _creator([COMP_PROFILE])
+    stub = _Stub([_module("renderMain.mov", "QuickTime")])
+    creator._apply_output_module_settings(
+        stub, 1, "renderMain", "frames", COMP_PROFILE
+    )
+    assert stub.writes == [], stub.writes
+
+
+def test_creator_skips_profile_without_match():
+    creator = _creator([])
+    stub = _Stub([_module("renderMain.mov", "QuickTime")])
+    creator._apply_output_module_settings(
+        stub, 1, "renderMain", "local", None
+    )
+    assert stub.writes == [], stub.writes
 
 
 def test_creator_stores_a_copy():

@@ -16,8 +16,19 @@ from ayon_core.lib import prepare_template_data
 from ayon_core.pipeline.create import PRODUCT_NAME_ALLOWED_SYMBOLS
 
 from ayon_aftereffects import api
+from ayon_aftereffects.api import output_module
 from ayon_aftereffects.api.pipeline import cache_and_get_instances
 from ayon_aftereffects.api.lib import set_settings
+
+#: Settings used when the profile format cannot be applied from a script.
+MP4_FALLBACK_PRESET = {
+    "label": "H.264 MP4",
+    "format": "H.264",
+    "codec": "",
+    "name_pattern": "{product_name}",
+    "sequence": False,
+    "padding": 5,
+}
 
 
 class RenderCreator(Creator):
@@ -147,6 +158,114 @@ class RenderCreator(Creator):
                 comp_id=comp.id,
                 comp_name=comp_product_name
             )
+            profile = self._get_output_module_profile(
+                instance_data["folderPath"], instance_data.get("task")
+            )
+            self._apply_output_module_settings(
+                stub,
+                comp.id,
+                comp_product_name,
+                creator_attributes["render_target"],
+                profile,
+            )
+
+    def _apply_output_module_settings(
+        self, stub, comp_id, product_name, render_target, profile
+    ):
+        """Apply the Output Module profile to the queued composition.
+
+        The Output Module is aligned first (format and codec, through a
+        template that writes the profile extension), then the file pattern
+        is written, because the applied format decides the extension. This
+        is the same order Repair uses. Never raises: a missing profile, an
+        older extension or a host error must not stop instance creation.
+
+        Args:
+            stub (object): Connected After Effects server stub.
+            comp_id (int): Composition item id.
+            product_name (str): Product name of the instance.
+            render_target (str): Where the instance renders.
+            profile (dict | None): Matched Output Module profile.
+        """
+        if render_target == "frames" or not profile:
+            return
+
+        preset = profile.get("output") or {}
+        if not preset:
+            return
+
+        profile_format = preset.get("format")
+        if output_module.needs_manual_format(profile_format):
+            self.log.warning(
+                "Output Module format '%s' cannot be set from a script due "
+                "to After Effects API limitations; H.264 MP4 settings were "
+                "applied instead. Switch the Output Module of '%s' to '%s' "
+                "manually in After Effects.",
+                profile_format,
+                product_name,
+                profile_format,
+            )
+            preset = dict(MP4_FALLBACK_PRESET)
+
+        extensions = output_module.format_extensions(preset.get("format"))
+        extension = extensions[0] if extensions else ""
+        codec = preset.get("codec") or ""
+
+        try:
+            modules = stub.get_output_module_info(comp_id)
+        except Exception:
+            self.log.debug(
+                "Cannot read the Output Module of '%s'.", product_name,
+                exc_info=True,
+            )
+            return
+
+        for module in modules:
+            index = module.get("index", 1)
+            try:
+                applied = stub.apply_output_module(
+                    comp_id, index, extension=extension, codec=codec
+                )
+            except Exception:
+                self.log.debug(
+                    "Cannot apply the Output Module of '%s'.",
+                    product_name,
+                    exc_info=True,
+                )
+                continue
+            if isinstance(applied, dict) and applied.get("error"):
+                self.log.warning(applied["error"])
+
+            try:
+                refreshed = stub.get_output_module_info(comp_id)
+            except Exception:
+                continue
+            fresh = next(
+                (item for item in refreshed if item.get("index") == index),
+                module,
+            )
+            name = output_module.preset_name(
+                product_name, preset, fresh, prefer_preset_format=True
+            )
+            if not name:
+                continue
+            current = output_module.parse_output_name(
+                fresh.get("file_name")
+            )
+            if name == current.name:
+                continue
+
+            try:
+                result = stub.fix_output_module(comp_id, index, name)
+            except Exception:
+                self.log.debug(
+                    "Cannot write the file pattern of '%s'.",
+                    product_name,
+                    exc_info=True,
+                )
+                continue
+            if isinstance(result, dict) and result.get("error"):
+                self.log.warning(result["error"])
 
     def get_pre_create_attr_defs(self):
         output = [
