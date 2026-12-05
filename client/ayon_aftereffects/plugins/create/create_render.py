@@ -252,8 +252,8 @@ class RenderCreator(Creator):
         profile = filter_profiles(
             self.output_module_profiles,
             {
-                "folder_types": folder_entity.get("folderType") or "",
-                "task_types": task_entity.get("taskType") or "",
+                "folder_types": folder_entity.get("folderType", ""),
+                "task_types": task_entity.get("taskType", ""),
             },
             logger=self.log,
         )
@@ -421,8 +421,8 @@ class RenderCreator(Creator):
                                    created_inst.data_to_store())
             if (
                 {"folderPath", "task"} & set(_changes.changed_keys)
-                or not created_inst.get(
-                    "transientData").get("output_module_profile", {})
+                or not created_inst.transient_data.get(
+                    "output_module_profile", [])
             ):
                 # The context changed, or the transient data is missing
                 # (older workfile, publisher reload): resolve it again.

@@ -281,7 +281,7 @@ def plan(modules, product_name="my_shot", presets=None):
 def written(repair_plan):
     """Return `(index, file_name)` for every planned write."""
     return [
-        (write.index, write.file_name)
+        (write["index"], write["file_name"])
         for write in repair_plan.writes
     ]
 
@@ -416,6 +416,119 @@ def test_unknown_format_keeps_the_current_name():
     )
     assert any("format or codec" in note for note in repair_plan.notes), (
         repair_plan.notes
+    )
+
+
+def test_openexr_sequence_label_matches_the_preset():
+    # AE reports the format as 'OpenEXR Sequence', the profile as 'OpenEXR'
+    preset = dict(EXR, format="OpenEXR")
+    problems = validate(
+        [
+            {
+                "index": 1,
+                "format": "OpenEXR Sequence",
+                "file_name": EXR_URL,
+            }
+        ],
+        presets=[preset],
+    )
+    assert keys(problems) == [], keys(problems)
+
+
+def test_preset_with_openexr_sequence_format_keeps_token():
+    preset = dict(EXR, format="OpenEXR Sequence")
+    name = RULES.preset_name(
+        "my_shot", preset, {"file_name": "/d/out/x.exr"}
+    )
+    assert name == "my_shot_[#####].exr", name
+
+
+def test_dpx_cineon_sequence_maps_to_dpx():
+    preset = dict(
+        EXR,
+        format="DPX/Cineon Sequence",
+        name_pattern="{product_name}_[#####]",
+    )
+    name = RULES.preset_name(
+        "my_shot", preset, {"file_name": "/d/out/x.dpx"}
+    )
+    assert name == "my_shot_[#####].dpx", name
+
+
+def test_preset_name_uses_exr_for_openexr_sequence_label():
+    name = RULES.preset_name(
+        "my_shot",
+        EXR,
+        {"file_name": "/d/out/x.exr", "format": "OpenEXR Sequence"},
+    )
+    assert name == "my_shot_[#####].exr", name
+
+
+def test_manual_format_reports_manual_switch():
+    preset = dict(EXR, format="OpenEXR Sequence")
+    problems = validate(
+        [
+            {
+                "index": 1,
+                "format": "H.264",
+                "file_name": "file:///D:/out/my_shot.mp4",
+            }
+        ],
+        presets=[preset],
+    )
+    assert keys(problems) == ["manual"], keys(problems)
+    assert "manually" in problems[0].message, problems[0].message
+
+
+def test_exr_sequence_alias_matches_openexr():
+    preset = dict(EXR, format="EXR Sequence")
+    problems = validate(
+        [{"index": 1, "format": "OpenEXR", "file_name": EXR_URL}],
+        presets=[preset],
+    )
+    assert keys(problems) == [], keys(problems)
+
+
+def test_exr_sequence_alias_keeps_the_frame_token():
+    preset = dict(EXR, format="EXR Sequence")
+    name = RULES.preset_name(
+        "my_shot", preset, {"file_name": "/d/out/x.exr"}
+    )
+    assert name == "my_shot_[#####].exr", name
+
+
+def test_manual_format_is_not_repaired():
+    # After Effects cannot switch to OpenEXR from a script
+    preset = dict(EXR, format="EXR Sequence")
+    repair_plan = plan(
+        [
+            {
+                "index": 1,
+                "format": "H.264",
+                "file_name": "file:///D:/out/my_shot.mp4",
+            }
+        ],
+        presets=[preset],
+    )
+    assert written(repair_plan) == [], written(repair_plan)
+    assert any(
+        "manually" in note for note in repair_plan.notes
+    ), repair_plan.notes
+
+
+def test_repair_uses_the_preset_extension_for_the_aligned_format():
+    # The module writes AVI now, but Repair aligns it to the H.264 preset
+    repair_plan = plan(
+        [
+            {
+                "index": 1,
+                "format": "AVI",
+                "file_name": "file:///D:/out/my_shot.avi",
+            }
+        ]
+    )
+    assert written(repair_plan) == [(1, "my_shot.mp4")], written(
+        repair_plan
     )
 
 

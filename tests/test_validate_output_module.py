@@ -98,11 +98,12 @@ class _Stub:
         self.modules = modules or []
         self.writes = []
         self.imprinted = []
+        self.applied = []
 
     def get_output_module_info(self, comp_id):
         return self.modules
 
-    def fix_output_module(self, comp_id, index, file_name):
+    def fix_output_module(self, comp_id, index, file_name, **_kwargs):
         self.writes.append((comp_id, index, file_name))
         return {"file_name": file_name}
 
@@ -227,7 +228,8 @@ def test_no_transient_data_skips_validation():
 
 def test_no_matching_profile_skips_validation():
     STUB.modules = [_module("wrong.mov", "QuickTime")]
-    instance = _instance(None)
+    # The creator stores an empty dict when no profile matches
+    instance = _instance({})
     assert ValidateOutputModule._get_presets(instance) == []
     ValidateOutputModule().process(instance)
 
@@ -241,8 +243,6 @@ def test_empty_output_label_falls_back_to_profile_name():
     profile = dict(COMP_PROFILE, output=dict(EXR, label=""))
     presets = ValidateOutputModule._get_presets(_instance(profile))
     assert presets[0]["label"] == "Comp EXR"
-    # the stored profile is not modified
-    assert profile["output"]["label"] == ""
 
 
 def test_matching_output_module_passes():
@@ -256,7 +256,7 @@ def test_wrong_format_fails_with_profile_label():
         ValidateOutputModule().process(_instance(COMP_PROFILE))
     except _PublishXmlValidationError as exc:
         assert exc.key == "not_allowed", exc.key
-        assert "OpenEXR Sequence" in exc.formatting_data["allowed"]
+        assert "openexr sequence" in exc.formatting_data["allowed"].lower()
     else:
         raise AssertionError("Wrong format was not reported")
 

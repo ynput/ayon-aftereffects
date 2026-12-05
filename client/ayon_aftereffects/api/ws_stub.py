@@ -536,7 +536,36 @@ class AfterEffectsServerStub():
 
         return self._handle_return(res) or []
 
-    def fix_output_module(self, comp_id, index, file_name, template=""):
+    def apply_output_module(self, comp_id, index, extension, codec=""):
+        """Apply the format of an Output Module, not its file name.
+
+        The file pattern is written by `fix_output_module` afterwards,
+        because the applied format decides the extension.
+
+        Args:
+            comp_id (int): Composition item id.
+            index (int): Output Module index, starting at 1.
+            extension (str): Extension the Output Module must write.
+            codec (str): Codec the Output Module must write.
+
+        Returns:
+            (dict): Record with `index`, `extension`, `format`,
+                `template_applied` and `error`.
+        """
+        res = self.websocketserver.call_on_client(
+            self,
+            "AfterEffects.apply_output_module",
+            comp_id=comp_id,
+            index=index,
+            extension=extension,
+            codec=codec,
+        )
+
+        return self._handle_return(res) or {}
+
+    def fix_output_module(
+        self, comp_id, index, file_name, template="", extension="", codec=""
+    ):
         """Write the output file name of an Output Module.
 
         Used by the Repair action of `ValidateOutputModule`. The output
@@ -547,12 +576,14 @@ class AfterEffectsServerStub():
             comp_id (int): Composition item id.
             index (int): Output Module index, starting at 1.
             file_name (str): New output file name without a folder.
-            template (str): Output Module template to apply first, so the
-                format and codec match the preset. Empty skips it.
+            template (str): Output Module template to apply first.
+            extension (str): Extension the Output Module must write.
+            codec (str): Codec the Output Module must write.
 
         Returns:
             (dict): Written record with `index`, `file_name`,
-                `template_applied` and `error` when the template failed.
+                `extension`, `template_applied` and `error` when the
+                settings could not be aligned.
         """
         res = self.websocketserver.call_on_client(
             self,
@@ -561,6 +592,8 @@ class AfterEffectsServerStub():
             index=index,
             file_name=file_name,
             template=template,
+            extension=extension,
+            codec=codec,
         )
 
         return self._handle_return(res) or {}

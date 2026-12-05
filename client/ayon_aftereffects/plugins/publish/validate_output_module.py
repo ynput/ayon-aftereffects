@@ -42,6 +42,7 @@ ERROR_KEYS = {
     "single_file": "sequence",
     "not_allowed": "not_allowed",
     "format": "not_allowed",
+    "manual": "not_allowed",
     "codec": "not_allowed",
 }
 
@@ -155,14 +156,16 @@ class ValidateOutputModule(
             try:
                 result = stub.fix_output_module(
                     comp_id,
-                    write.index,
-                    write.file_name,
+                    write["index"],
+                    write["file_name"],
+                    extension=write["extension"],
+                    codec=write["codec"],
                 )
             except Exception:
                 cls.log.warning(
                     "Cannot write Output Module %s. Is the AYON extension "
                     "up to date?",
-                    write.index,
+                    write["index"],
                     exc_info=True,
                 )
                 continue
@@ -171,9 +174,9 @@ class ValidateOutputModule(
                 cls.log.warning(result["error"])
                 continue
 
-            written = result.get("file_name") or write.file_name
+            written = result.get("file_name") or write["file_name"]
             cls.log.info(
-                "Output Module %s set to %s.", write.index, written
+                "Output Module %s set to %s.", write["index"], written
             )
 
     @classmethod
@@ -220,7 +223,7 @@ class ValidateOutputModule(
         Returns:
             list[dict]: One record per Output Module.
         """
-        file_paths = instance.data.get("render_queue_file_paths") or []
+        file_paths = instance.data.get("render_queue_file_paths", [])
         fallback = [
             {"index": index + 1, "file_name": path}
             for index, path in enumerate(file_paths)

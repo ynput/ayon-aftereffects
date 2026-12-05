@@ -28,21 +28,59 @@ FORMAT_EXTENSIONS = {
     "bmp sequence": ("bmp",),
     "cineon sequence": ("cin",),
     "dpx sequence": ("dpx",),
+    "dpx/cineon sequence": ("dpx", "cin"),
+    "exr": ("exr",),
+    "exr sequence": ("exr",),
     "filmstrip": ("flm",),
     "flc": ("flc",),
     "h.264": ("mp4",),
+    "h264": ("mp4",),
+    "mp4": ("mp4",),
     "iff sequence": ("iff",),
     "jpeg sequence": ("jpg", "jpeg"),
+    "jpeg": ("jpg", "jpeg"),
+    "mp3": ("mp3",),
     "openexr": ("exr",),
+    "openexr sequence": ("exr",),
     "png sequence": ("png",),
+    "png": ("png",),
     "photoshop": ("psd",),
+    "photoshop sequence": ("psd",),
     "quicktime": ("mov",),
+    "mov": ("mov",),
     "rla sequence": ("rla",),
+    "radiance sequence": ("hdr", "pic"),
     "sgi sequence": ("sgi",),
     "targa sequence": ("tga",),
+    "targa": ("tga",),
     "tiff sequence": ("tif", "tiff"),
+    "tiff": ("tif", "tiff"),
+    "tif sequence": ("tif", "tiff"),
     "wav": ("wav",),
 }
+
+#: Formats After Effects cannot set from a script: the format dropdown
+#: offers them, but there is no scripting call to change the format and a
+#: default installation has no Output Module template for them. A studio
+#: that saves such a template can still apply it, so this only drives the
+#: message, not the template lookup.
+MANUAL_FORMATS = frozenset({
+    "openexr",
+    "openexr sequence",
+    "exr sequence",
+    "dpx/cineon sequence",
+    "jpeg sequence",
+    "targa sequence",
+    "radiance sequence",
+    "sgi sequence",
+    "rla sequence",
+    "iff sequence",
+    "bmp sequence",
+    "flc",
+    "filmstrip",
+    "wav",
+    "mp3",
+})
 
 #: Placeholder replaced with the product name in a file name pattern.
 PRODUCT_NAME_TOKEN = "{product_name}"
@@ -82,23 +120,83 @@ class OutputProblem:
 
 
 @dataclass(frozen=True)
-class ModuleRepair:
-    """Output Module write planned by the Repair action."""
-
-    index: int
-    file_name: str
-
-
-@dataclass(frozen=True)
 class RepairPlan:
-    """Writes the Repair action can perform, and what it must leave alone."""
+    """Writes the Repair action can perform, and what it must leave alone.
 
-    writes: tuple[ModuleRepair, ...] = ()
+    A write is a dict with `index`, `file_name`, `extension` and `codec`;
+    the extension is what the alignment matches an Output Module template
+    against.
+    """
+
+    writes: tuple[dict[str, Any], ...] = ()
     notes: tuple[str, ...] = ()
 
     def __bool__(self) -> bool:
         """Whether the plan has anything to write."""
         return bool(self.writes)
+
+
+def needs_manual_format(value: Any) -> bool:
+    """Whether the format can only be set by hand in After Effects.
+
+    Args:
+        value: Format name.
+
+    Returns:
+        True for formats without a default Output Module template.
+    """
+    return _text(value) in MANUAL_FORMATS
+
+
+def manual_format_message(index: int, expected: Any, actual: Any = "") -> str:
+    """Return the message asking the artist to switch the format by hand.
+
+    Args:
+        index: Output Module index.
+        expected: Format the profile expects.
+        actual: Format the Output Module currently uses, empty if unknown.
+
+    Returns:
+        Message used by validation, Repair and instance creation.
+    """
+    used = "'{}'".format(actual) if actual else "another format"
+    return (
+        "Output Module {} uses {}, expected '{}'. After Effects cannot "
+        "change the format from a script, so switch the Output Module to "
+        "'{}' manually.".format(index, used, expected, expected)
+    )
+
+
+def format_extensions(value: Any) -> tuple[str, ...]:
+    """Return the extensions a format writes.
+
+    Args:
+        value: Format name, e.g. 'OpenEXR Sequence'.
+
+    Returns:
+        Extensions without the dot, empty for an unknown format.
+    """
+    return FORMAT_EXTENSIONS.get(_text(value), ())
+
+
+def same_format(left: Any, right: Any) -> bool:
+    """Whether two format names write the same file type.
+
+    Labels differ between studios and After Effects ('EXR Sequence' vs
+    'OpenEXR Sequence'), so the extensions are the identity.
+
+    Args:
+        left: First format name.
+        right: Second format name.
+
+    Returns:
+        True when both names write the same extensions.
+    """
+    if _text(left) == _text(right):
+        return True
+    left_extensions = format_extensions(left)
+    right_extensions = format_extensions(right)
+    return bool(left_extensions and left_extensions == right_extensions)
 
 
 def parse_output_name(value: Any) -> OutputName:
@@ -192,11 +290,12 @@ def _matching_presets(
 ) -> Iterator[Mapping[str, Any]]:
     """Yield matching presets by format, then by extension."""
     presets = list(presets)
-    module_format = _text(_get(module, "format", ""))
+    module_format = _get(module, "format", "")
     module_codec = _text(_get(module, "codec", ""))
 
     for preset in presets:
-        if preset["format"] and preset["format"] != module_format:
+        if preset["format"] and not same_format(
+                preset["format_name"], module_format):
             continue
         if preset["codec"] and preset["codec"] != module_codec:
             continue
@@ -257,7 +356,12 @@ def validate_output_modules(
     return problems
 
 
-def preset_name(product_name: str, preset: Any, module: Any = None) -> str:
+def preset_name(
+    product_name: str,
+    preset: Any,
+    module: Any = None,
+    prefer_preset_format: bool = False,
+) -> str:
     """Build the file name a preset asks for, without matching the module.
 
     A profile decides the file name pattern up front, so the current format
@@ -279,7 +383,9 @@ def preset_name(product_name: str, preset: Any, module: Any = None) -> str:
     return _name_from_pattern(
         product_name,
         normalized,
-        _extension_for(normalized, module, actual),
+        _extension_for(
+            normalized, module, actual, prefer_preset_format
+        ),
     )
 
 
@@ -291,9 +397,10 @@ def build_repair(
     """Plan the Output Module writes needed to fix the reported problems.
 
     Only modules that fail validation are written, so Repair never touches
-    an Output Module the artist already set up correctly. After Effects
-    does not allow a script to change the format or codec, so Repair only
-    writes the file name and reports format and codec problems as notes.
+    an Output Module the artist already set up correctly. The format and
+    codec are aligned by applying an Output Module template that writes
+    them, because After Effects has no scripting call to set them
+    directly; the file name is aligned in the same write.
 
     Args:
         product_name: Product name of the instance.
@@ -319,7 +426,7 @@ def build_repair(
         )
 
     allowed = describe_presets(normalized_presets)
-    writes: list[ModuleRepair] = []
+    writes: list[dict[str, Any]] = []
     notes: list[str] = []
     for module in modules:
         index = _get(module, "index", 1) or 1
@@ -330,25 +437,25 @@ def build_repair(
             continue
 
         actual = parse_output_name(_get(module, "file_name", "") or "")
-        preset = match_preset(module, normalized_presets, actual)
-        if preset is None:
-            preset = normalized_presets[0]
-
-        label = (
-            preset["label"]
-            or preset["format"]
-            or "preset"
+        preset = (
+            match_preset(module, normalized_presets, actual)
+            or normalized_presets[0]
         )
-        if any(
-            problem.key in ("not_allowed", "format", "codec")
+
+        if needs_manual_format(preset["format_name"]) and any(
+            problem.key in ("format", "not_allowed", "manual")
             for problem in problems
         ):
             notes.append(
-                "Output Module {}: format or codec does not match '{}', "
-                "which After Effects cannot change from a script, so only "
-                "the file name is repaired.".format(index, label)
+                manual_format_message(
+                    index,
+                    preset["format_name"],
+                    _get(module, "format", ""),
+                )
             )
+            continue
 
+        notes.extend(_repair_notes(index, preset, problems))
         write, note = _plan_name(
             product_name, index, preset, actual, module
         )
@@ -357,6 +464,35 @@ def build_repair(
             notes.append(note)
 
     return RepairPlan(writes=tuple(writes), notes=tuple(notes))
+
+
+def _repair_notes(
+    index: int,
+    preset: Mapping[str, Any],
+    problems: Iterable[Any],
+) -> list[str]:
+    """Explain the problems Repair must write through a template.
+
+    Args:
+        index: Output Module index.
+        preset: Preset the write targets.
+        problems: Problems found for the module.
+
+    Returns:
+        Notes for format and codec problems, empty when there are none.
+    """
+    if not any(
+        problem.key in ("not_allowed", "format", "codec")
+        for problem in problems
+    ):
+        return []
+    label = preset["label"] or preset["format"] or "preset"
+    return [
+        "Output Module {}: format or codec does not match '{}'; Repair "
+        "applies an Output Module template that writes it.".format(
+            index, label
+        )
+    ]
 
 
 def _validate_module(
@@ -401,8 +537,25 @@ def _validate_module(
             first_problems = problems
 
     if first_problems is None:
+        module_format = _get(module, "format", "")
+        if len(presets) == 1 and needs_manual_format(
+                presets[0]["format_name"]):
+            return [
+                OutputProblem(
+                    key="manual",
+                    message=manual_format_message(
+                        index, presets[0]["format_name"], module_format
+                    ),
+                    fields={
+                        "index": index,
+                        "actual": module_format,
+                        "expected": presets[0]["format_name"],
+                        "allowed": allowed,
+                    },
+                )
+            ]
         configured = (
-            _get(module, "format", "") or actual.ext or "unknown"
+            module_format or actual.ext or "unknown"
         )
         codec = _get(module, "codec", "")
         if codec:
@@ -557,8 +710,9 @@ def _validate_preset(
                 )
             )
 
-    if preset["format"] and _get(module, "format", ""):
-        if _text(_get(module, "format")) != preset["format"]:
+    module_format = _get(module, "format", "")
+    if preset["format"] and module_format:
+        if not same_format(preset["format_name"], module_format):
             problems.append(
                 OutputProblem(
                     key="format",
@@ -572,8 +726,8 @@ def _validate_preset(
                     ),
                     fields={
                         "index": index,
-                        "actual": _get(module, "format"),
-                        "expected": preset["format"],
+                        "actual": module_format,
+                        "expected": preset["format_name"],
                     },
                 )
             )
@@ -608,7 +762,7 @@ def _plan_name(
     preset: Mapping[str, Any],
     actual: OutputName,
     module: Any = None,
-) -> tuple[ModuleRepair, str]:
+) -> tuple[dict[str, Any], str]:
     """Build the file name to write for one Output Module.
 
     The current extension is kept when the preset allows it, because
@@ -624,7 +778,9 @@ def _plan_name(
     Returns:
         The planned write and a note about what it cannot fix.
     """
-    extension = _extension_for(preset, module, actual)
+    extension = _extension_for(
+        preset, module, actual, prefer_preset_format=True
+    )
     note = ""
     if preset["extensions"] and extension not in preset["extensions"]:
         current = "." + extension if extension else "no extension"
@@ -638,19 +794,27 @@ def _plan_name(
         )
 
     file_name = _name_from_pattern(product_name, preset, extension)
-    return ModuleRepair(index=index, file_name=file_name), note
+    write = {
+        "index": index,
+        "file_name": file_name,
+        "extension": extension,
+        "codec": preset.get("codec_name") or "",
+    }
+    return write, note
 
 
 def _extension_for(
     preset: Mapping[str, Any],
     module: Any,
     actual: OutputName,
+    prefer_preset_format: bool = False,
 ) -> str:
     """Return the extension the Output Module format writes.
 
     The format decides what After Effects actually writes, so it is
     mapped to its extension first: an H.264 module always writes '.mp4',
-    even when the current file name still says '.mov'. Unknown formats
+    even when the current file name still says '.mov'. Repair prefers the
+    preset format, because the alignment step applies it. Unknown formats
     fall back to the current extension, then the pattern and the preset
     extension.
 
@@ -658,11 +822,18 @@ def _extension_for(
         preset: Normalized preset.
         module: Output Module record with the current format.
         actual: Parsed current file name.
+        prefer_preset_format (bool): Use the preset format before the
+            current Output Module format.
 
     Returns:
         Extension without the dot, empty when none applies.
     """
-    mapped = FORMAT_EXTENSIONS.get(_text(_get(module, "format", "")))
+    format_name = ""
+    if prefer_preset_format:
+        format_name = preset.get("format_name") or ""
+    if not format_name:
+        format_name = _get(module, "format", "")
+    mapped = format_extensions(format_name)
     if mapped:
         return mapped[0]
 
@@ -769,14 +940,14 @@ def _normalize_preset(preset: Any) -> dict[str, Any]:
     Returns:
         Normalized preset.
     """
-    format_name = _text(_get(preset, "format", ""))
+    format_name = str(_get(preset, "format", "") or "").strip()
     extensions = [
         str(ext).strip().lstrip(".").casefold()
         for ext in (_get(preset, "extensions", None) or [])
         if str(ext).strip()
     ]
     if not extensions:
-        extensions = list(FORMAT_EXTENSIONS.get(format_name, ()))
+        extensions = list(format_extensions(format_name))
 
     padding = _get(preset, "padding", DEFAULT_PADDING)
     try:
@@ -786,7 +957,9 @@ def _normalize_preset(preset: Any) -> dict[str, Any]:
 
     return {
         "label": str(_get(preset, "label", "") or "").strip(),
-        "format": format_name,
+        "format": _text(format_name),
+        "format_name": format_name,
+        "codec_name": str(_get(preset, "codec", "") or "").strip(),
         "codec": _text(_get(preset, "codec", "")),
         "name_pattern": str(_get(preset, "name_pattern", "") or ""),
         "extensions": extensions,

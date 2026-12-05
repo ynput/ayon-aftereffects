@@ -305,13 +305,29 @@ function main(websocket_url){
             });
     });
 
+    RPC.addRoute('AfterEffects.apply_output_module', function (data) {
+        log.warn('Server called client route "apply_output_module":', data);
+        var escapedExtension = EscapeStringForJSX(data.extension || "");
+        var escapedCodec = EscapeStringForJSX(data.codec || "");
+        return runEvalScript("applyOutputModule(" + data.comp_id + "," +
+                             data.index + ",'" + escapedExtension + "','" +
+                             escapedCodec + "')")
+            .then(function(result){
+                log.warn("apply_output_module: " + result);
+                return result;
+            });
+    });
+
     RPC.addRoute('AfterEffects.fix_output_module', function (data) {
         log.warn('Server called client route "fix_output_module":', data);
         var escapedName = EscapeStringForJSX(data.file_name || "");
         var escapedTemplate = EscapeStringForJSX(data.template || "");
+        var escapedExtension = EscapeStringForJSX(data.extension || "");
+        var escapedCodec = EscapeStringForJSX(data.codec || "");
         return runEvalScript("fixOutputModule(" + data.comp_id + "," +
                              data.index + ",'" + escapedName + "','" +
-                             escapedTemplate + "')")
+                             escapedTemplate + "','" + escapedExtension +
+                             "','" + escapedCodec + "')")
             .then(function(result){
                 log.warn("fix_output_module: " + result);
                 return result;

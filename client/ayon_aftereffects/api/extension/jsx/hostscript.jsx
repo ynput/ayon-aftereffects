@@ -709,32 +709,137 @@ function getOutputModuleInfo(comp_id){
     return '[' + records.join() + ']';
 }
 
-function fixOutputModule(comp_id, index, file_name, template){
+function _fileExtension(file_name){
     /**
-     * Repair the Output Module of the Render Queue item of `comp_id`.
+     * Return the extension of a file name, without the dot.
      *
-     * The output folder is kept and only the file name is replaced, since
-     * AYON rewrites the folder for every render anyway. `setSettings()` is
-     * used instead of assigning `om.file` so After Effects keeps appending
-     * the extension of the applied format.
+     * Args:
+     *     file_name (str): File name or path.
+     * Returns:
+     *     (str): Lower case extension or empty string.
+     */
+    var name = String(file_name || "");
+    var dot = name.lastIndexOf(".");
+    if (dot === -1){
+        return "";
+    }
+    return name.substring(dot + 1).toLowerCase();
+}
+
+function _alignOutputModuleFormat(render_item, index, extension, codec){
+    /**
+     * Apply the first Output Module template that writes an extension.
      *
-     * A template is applied first and only when asked for: it is what
-     * changes format and codec, and a failed template must not stop the
-     * file name from being written.
+     * After Effects does not allow a script to set the format directly,
+     * a template is the only way. The extension a template writes is read
+     * back from the output file name, so no label table is needed: studios
+     * name the same format 'EXR Sequence' or 'OpenEXR Sequence'.
+     *
+     * Args:
+     *     render_item (RenderQueueItem): Queue item to align.
+     *     index (int): Output Module index, starting at 1.
+     *     extension (str): Extension to write, empty keeps the current one.
+     *     codec (str): Codec to write, empty accepts any codec.
+     * Returns:
+     *     (object): template, extension, codec and error (empty when fine).
+     */
+    var wanted_extension = String(extension || "").toLowerCase();
+    var om = render_item.outputModule(index);
+    var current_extension = _fileExtension(om.file ? om.file.name : "");
+    var settings = om.getSettings(GetSettingsFormat.STRING);
+    var current_codec = _outputSetting(settings, ["Codec", "Video Codec"]);
+    if (!wanted_extension ||
+            (current_extension == wanted_extension &&
+             (!codec || current_codec == codec))){
+        return {"template": "", "extension": current_extension,
+                "codec": current_codec, "error": ""};
+    }
+
+    var original_template = om.template || "";
+    var original_extension = current_extension;
+    var names = om.templates || [];
+    for (var i = 0; i < names.length; ++i){
+        try{
+            render_item.outputModule(index).applyTemplate(names[i]);
+            var applied = render_item.outputModule(index);
+            var applied_extension = _fileExtension(
+                applied.file ? applied.file.name : "");
+            var applied_codec = _outputSetting(
+                applied.getSettings(GetSettingsFormat.STRING),
+                ["Codec", "Video Codec"]);
+            if (applied_extension == wanted_extension &&
+                    (!codec || applied_codec == codec)){
+                return {"template": names[i],
+                        "extension": applied_extension,
+                        "codec": applied_codec, "error": ""};
+            }
+        } catch (error){
+            // try the next template
+        }
+    }
+
+    // Nothing matched: put back what the artist had.
+    var restored = false;
+    if (original_template){
+        try{
+            render_item.outputModule(index).applyTemplate(
+                original_template);
+            restored = true;
+        } catch (restore_error){
+            restored = false;
+        }
+    }
+    if (!restored && original_extension){
+        for (var k = 0; k < names.length; ++k){
+            try{
+                render_item.outputModule(index).applyTemplate(names[k]);
+                var restored_om = render_item.outputModule(index);
+                if (_fileExtension(
+                        restored_om.file ? restored_om.file.name : "") ==
+                        original_extension){
+                    restored = true;
+                    break;
+                }
+            } catch (restore_error){
+                // try the next template
+            }
+        }
+    }
+    return {
+        "template": "",
+        "extension": "",
+        "codec": "",
+        "error": "No Output Module template writes '." +
+            wanted_extension + "'."
+    };
+}
+
+function applyOutputModule(comp_id, index, extension, codec){
+    /**
+     * Apply the format of an Output Module, without touching its name.
+     *
+     * A finished item (DONE or STOPPED) cannot be edited, so it is
+     * duplicated into a fresh queued item first. This is the first step
+     * of the profile application: the file pattern is written afterwards,
+     * because the applied format decides the extension.
      *
      * Args:
      *     comp_id (int): Composition item id.
      *     index (int): Output Module index, starting at 1.
-     *     file_name (str): New output file name without folders.
-     *     template (str): Output Module template to apply, empty to skip.
+     *     extension (str): Extension the Output Module must write.
+     *     codec (str): Codec the Output Module must write.
      * Returns:
-     *     (str): JSON record with index, file_name, template_applied and
-     *         error when the template could not be applied.
+     *     (str): JSON record with index, extension, format,
+     *         template_applied and error.
      */
     var render_item = _getRenderQueueItem(comp_id);
     if (!render_item){
         return _prepareError(
             "There is no item in Render Queue for '" + comp_id + "'!");
+    }
+    if (render_item.status == RQItemStatus.DONE ||
+        render_item.status == RQItemStatus.STOPPED){
+        render_item = _duplicate_with_settings(render_item);
     }
     if (index < 1 || index > render_item.numOutputModules){
         return _prepareError(
@@ -742,12 +847,63 @@ function fixOutputModule(comp_id, index, file_name, template){
             render_item.comp.name + "'!");
     }
 
+    var alignment = _alignOutputModuleFormat(
+        render_item, index, extension, codec);
     var om = render_item.outputModule(index);
+    return JSON.stringify({
+        "index": index,
+        "extension": _fileExtension(om.file ? om.file.name : ""),
+        "format": _outputSetting(
+            om.getSettings(GetSettingsFormat.STRING), ["Format"]),
+        "template_applied": !!alignment.template,
+        "error": alignment.error
+    });
+}
+
+function fixOutputModule(comp_id, index, file_name, template, extension,
+        codec){
+    /**
+     * Repair the Output Module of the Render Queue item of `comp_id`.
+     *
+     * A finished item (DONE or STOPPED) cannot be edited, so it is
+     * duplicated into a fresh queued item first, keeping the settings.
+     *
+     * The format is aligned by applying the first Output Module template
+     * that writes the requested extension. The file name is written last
+     * and keeps the output folder, since AYON rewrites it anyway.
+     *
+     * Args:
+     *     comp_id (int): Composition item id.
+     *     index (int): Output Module index, starting at 1.
+     *     file_name (str): New output file name without folders.
+     *     template (str): Output Module template to apply first.
+     *     extension (str): Extension the Output Module must write.
+     *     codec (str): Codec the Output Module must write.
+     * Returns:
+     *     (str): JSON record with index, file_name, extension, template
+     *         and error when the settings could not be aligned.
+     */
+    var render_item = _getRenderQueueItem(comp_id);
+    if (!render_item){
+        return _prepareError(
+            "There is no item in Render Queue for '" + comp_id + "'!");
+    }
+    if (render_item.status == RQItemStatus.DONE ||
+        render_item.status == RQItemStatus.STOPPED){
+        // AE does not allow settings changes on a finished item.
+        render_item = _duplicate_with_settings(render_item);
+    }
+    if (index < 1 || index > render_item.numOutputModules){
+        return _prepareError(
+            "Output Module " + index + " does not exist for '" +
+            render_item.comp.name + "'!");
+    }
+
     var template_applied = false;
     var template_error = "";
     if (template){
         try{
-            om.applyTemplate(template);
+            render_item.outputModule(index).applyTemplate(template);
             template_applied = true;
         } catch (error){
             template_error = "Output Module template '" + template +
@@ -755,6 +911,17 @@ function fixOutputModule(comp_id, index, file_name, template){
         }
     }
 
+    var alignment = _alignOutputModuleFormat(
+        render_item, index, extension, codec);
+    if (alignment.template){
+        template_applied = true;
+    }
+    if (alignment.error){
+        template_error = template_error ?
+            template_error + " " + alignment.error : alignment.error;
+    }
+
+    var om = render_item.outputModule(index);
     var folder = "";
     try{
         folder = om.file ? om.file.path : "";
@@ -772,6 +939,7 @@ function fixOutputModule(comp_id, index, file_name, template){
     return JSON.stringify({
         "index": index,
         "file_name": om.file ? om.file.toString() : "",
+        "extension": _fileExtension(om.file ? om.file.name : ""),
         "template_applied": template_applied,
         "error": template_error
     });
