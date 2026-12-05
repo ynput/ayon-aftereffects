@@ -5,6 +5,10 @@ and the output file name. AYON only rewrites the output folder, so a
 wrong format or a file name that does not match the product name is
 discovered too late - after the render has finished.
 
+The expected Output Module comes from the 'Output Module profiles' of
+the Create Render settings. `RenderCreator` stores the profile matching
+the folder and task type of the instance in its transient data.
+
 Requires the AYON extension to provide `getOutputModuleInfo`. With an
 older extension only the file name and the extension are validated.
 """
@@ -48,12 +52,17 @@ class ValidateOutputModule(
     """Check format, codec and file name of the Render Queue item.
 
     Each Output Module of the instance composition is compared with the
-    allowed presets from project settings: format, codec, extension, file
-    name and the `[#####]` frame token.
+    Output Module profile matching the instance context: format, codec,
+    extension, file name and the `[#####]` frame token.
+
+    Profiles are configured in the Create Render settings, the matching
+    one is passed in
+    `instance.data["transientData"]["output_module_profile"]`. Without a
+    matching profile there is nothing to validate.
 
     The plugin is disabled by default. Enable it per project once the
-    presets match the studio output templates, otherwise existing
-    productions with different naming would fail validation.
+    profiles match the studio Output Module settings, otherwise
+    existing productions with different naming would fail validation.
     """
 
     order = pyblish.api.ValidatorOrder + 0.05
@@ -63,12 +72,7 @@ class ValidateOutputModule(
     settings_category = "aftereffects"
     actions = [RepairAction]
 
-    enabled = False
     optional = True
-    active = True
-
-    check_format = True
-    presets = []
 
     def process(self, instance):
         """Check all Output Modules of the instance composition.
@@ -78,15 +82,19 @@ class ValidateOutputModule(
 
         Raises:
             PublishXmlValidationError: When an Output Module does not
-                match one of the allowed presets.
+                match the Output Module profile.
         """
         if not self.is_active(instance.data):
+            return
+
+        presets = self._get_presets(instance)
+        if not presets:
             return
 
         problems = validate_output_modules(
             instance.data.get("productName", ""),
             self._collect_modules(instance),
-            self.presets,
+            presets,
         )
         if not problems:
             return
@@ -113,17 +121,18 @@ class ValidateOutputModule(
         """Write the Output Module settings the instance should have.
 
         A classmethod: `RepairAction` calls it on the plugin class, not
-        on an instance. AYON applies project settings to the class
-        attributes, so `cls.presets` is the project configured list.
+        on an instance. The expected preset is read from the instance
+        transient data, same as in `process`.
 
         Args:
             instance (pyblish.api.Instance): Publish instance.
         """
+        presets = cls._get_presets(instance)
         modules = cls._collect_modules(instance)
         plan = build_repair(
             instance.data.get("productName", ""),
             modules,
-            cls.presets,
+            presets,
         )
         for note in plan.notes:
             cls.log.warning(note)
@@ -148,7 +157,6 @@ class ValidateOutputModule(
                     comp_id,
                     write.index,
                     write.file_name,
-                    template=write.template,
                 )
             except Exception:
                 cls.log.warning(
@@ -164,17 +172,39 @@ class ValidateOutputModule(
                 continue
 
             written = result.get("file_name") or write.file_name
-            if result.get("template_applied"):
-                cls.log.info(
-                    "Output Module %s set to %s with template '%s'.",
-                    write.index,
-                    written,
-                    write.template,
-                )
-            else:
-                cls.log.info(
-                    "Output Module %s set to %s.", write.index, written
-                )
+            cls.log.info(
+                "Output Module %s set to %s.", write.index, written
+            )
+
+    @classmethod
+    def _get_presets(cls, instance):
+        """Return the Output Module preset expected for the instance.
+
+        `RenderCreator` stores the Create Render 'Output Module profile'
+        matching the instance context in its transient data. An empty
+        output label falls back to the profile name, so validation
+        messages stay readable.
+
+        Args:
+            instance (pyblish.api.Instance): Publish instance.
+
+        Returns:
+            list[dict]: The profile preset, or an empty list when no
+                profile matches the instance context.
+        """
+        transient_data = instance.data.get("transientData", {})
+        profile = transient_data.get("output_module_profile", {})
+        preset = profile.get("output", {})
+        if not preset:
+            cls.log.debug(
+                "No Create Render Output Module profile matches the "
+                "instance context."
+            )
+            return []
+
+        if not preset.get("label", {}).strip():
+            preset["label"] = profile.get("name", {})
+        return [preset]
 
     @classmethod
     def _collect_modules(cls, instance):
@@ -197,7 +227,7 @@ class ValidateOutputModule(
         ]
 
         comp_id = instance.data.get("comp_id")
-        if not cls.check_format or comp_id is None:
+        if comp_id is None:
             return fallback
 
         try:

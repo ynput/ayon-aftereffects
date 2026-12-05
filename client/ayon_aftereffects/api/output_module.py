@@ -19,6 +19,31 @@ from typing import Any, Iterable, Iterator, Mapping
 #: Frame padding assumed when a preset does not configure it.
 DEFAULT_PADDING = 5
 
+#: Extension(s) of each Output Module format. The settings describe a
+#: preset by format and file name only; the extension follows from the
+#: format, so it is not repeated in every preset.
+FORMAT_EXTENSIONS = {
+    "aiff": ("aif", "aiff"),
+    "avi": ("avi",),
+    "bmp sequence": ("bmp",),
+    "cineon sequence": ("cin",),
+    "dpx sequence": ("dpx",),
+    "filmstrip": ("flm",),
+    "flc": ("flc",),
+    "h.264": ("mp4",),
+    "iff sequence": ("iff",),
+    "jpeg sequence": ("jpg", "jpeg"),
+    "openexr": ("exr",),
+    "png sequence": ("png",),
+    "photoshop": ("psd",),
+    "quicktime": ("mov",),
+    "rla sequence": ("rla",),
+    "sgi sequence": ("sgi",),
+    "targa sequence": ("tga",),
+    "tiff sequence": ("tif", "tiff"),
+    "wav": ("wav",),
+}
+
 #: Placeholder replaced with the product name in a file name pattern.
 PRODUCT_NAME_TOKEN = "{product_name}"
 
@@ -41,7 +66,6 @@ _PUBLISH_ICON = "\u2117"
 class OutputName:
     """Parsed Output Module file name."""
 
-    raw: Any
     name: str
     stem: str
     ext: str
@@ -63,7 +87,6 @@ class ModuleRepair:
 
     index: int
     file_name: str
-    template: str
 
 
 @dataclass(frozen=True)
@@ -97,7 +120,6 @@ def parse_output_name(value: Any) -> OutputName:
         stem_part, ext = name, ""
 
     return OutputName(
-        raw=value,
         name=name,
         stem=_SEQUENCE_TOKEN_RE.sub(_FRAME_MARKER, stem_part).casefold(),
         ext=ext.casefold(),
@@ -116,10 +138,10 @@ def describe_presets(presets: Iterable[Any]) -> str:
     """
     labels = []
     for preset in presets:
+        # Labels are shown to the artist, keep them as written
         label = (
-            _text(_get(preset, "label", ""))
-            or _text(_get(preset, "format", ""))
-            or _text(_get(preset, "template", ""))
+            str(_get(preset, "label", "") or "").strip()
+            or str(_get(preset, "format", "") or "").strip()
         )
         if not label:
             continue
@@ -148,9 +170,9 @@ def match_preset(
 ) -> Mapping[str, Any] | None:
     """Return the preset an Output Module belongs to.
 
-    A preset is matched by template name first, then by format and codec.
-    When the host could not report the format (older extension), the
-    extension is used as a last resort.
+    A preset is matched by format and codec. When the host could not
+    report the format (older extension), the extension is used as a last
+    resort.
 
     Args:
         module: Output Module record, dictionary or model.
@@ -168,23 +190,13 @@ def _matching_presets(
     presets: Iterable[Mapping[str, Any]],
     actual: OutputName,
 ) -> Iterator[Mapping[str, Any]]:
-    """Yield matching presets in template, format, then extension order."""
+    """Yield matching presets by format, then by extension."""
     presets = list(presets)
     module_format = _text(_get(module, "format", ""))
     module_codec = _text(_get(module, "codec", ""))
-    module_names = {
-        _text(_get(module, "name", "")),
-        _text(_get(module, "template", "")),
-    }
 
     for preset in presets:
-        if preset["template"] and _text(preset["template"]) in module_names:
-            yield preset
-
-    for preset in presets:
-        if preset["template"] and _text(preset["template"]) in module_names:
-            continue
-        if not preset["format"] or preset["format"] != module_format:
+        if preset["format"] and preset["format"] != module_format:
             continue
         if preset["codec"] and preset["codec"] != module_codec:
             continue
@@ -192,11 +204,6 @@ def _matching_presets(
 
     if not module_format:
         for preset in presets:
-            if (
-                preset["template"]
-                and _text(preset["template"]) in module_names
-            ):
-                continue
             if actual.ext and actual.ext in preset["extensions"]:
                 yield preset
 
@@ -250,52 +257,29 @@ def validate_output_modules(
     return problems
 
 
-def creation_name(
-    product_name: str,
-    module: Any,
-    presets: Iterable[Any],
-) -> str | None:
-    """Return the output file name an Output Module should be created with.
+def preset_name(product_name: str, preset: Any, module: Any = None) -> str:
+    """Build the file name a preset asks for, without matching the module.
 
-    AYON writes the bare composition name into the Render Queue, so a
-    sequence format ends up as `name.exr00835`: After Effects appends the
-    frame number after the extension and the render cannot be published.
-    Naming from the preset keeps the file name valid from the start, so the
-    validation and the extractor only have to deal with renders that were
-    set up by hand.
-
-    Only the name is returned: format and codec stay as they are, since
-    creating an instance must not change the artist's Output Module.
+    A profile decides the file name pattern up front, so the current format
+    must not skip it: the configured pattern wins. The current extension is
+    kept when the Output Module already has one, because After Effects does
+    not allow a script to change the format; the preset's format extension
+    is used only when there is no current extension to preserve.
 
     Args:
         product_name: Product name of the instance.
-        module: Output Module record from the host.
-        presets: Allowed presets from project settings.
+        preset: Preset or profile output settings.
+        module: Output Module record, used to keep the current extension.
 
     Returns:
-        File name to write, or `None` when no preset matches and the
-        Render Queue should be left alone.
+        File name with the frame token and padding the preset asks for.
     """
-    normalized_presets = [
-        _normalize_preset(preset) for preset in presets or []
-    ]
-    if not normalized_presets:
-        return None
-
+    normalized = _normalize_preset(preset)
     actual = parse_output_name(_get(module, "file_name", "") or "")
-    if not actual.name:
-        return None
-
-    for candidate in _matching_presets(module, normalized_presets, actual):
-        if not _validate_preset(product_name, module, candidate, actual):
-            return actual.name
-
-    preset = match_preset(module, normalized_presets, actual)
-    if preset is None:
-        return None
-
     return _name_from_pattern(
-        product_name, preset, _real_extension(preset, actual)
+        product_name,
+        normalized,
+        _extension_for(normalized, module, actual),
     )
 
 
@@ -307,10 +291,9 @@ def build_repair(
     """Plan the Output Module writes needed to fix the reported problems.
 
     Only modules that fail validation are written, so Repair never touches
-    an Output Module the artist already set up correctly. Format and codec
-    can only be written through an Output Module template: AE's own
-    settings keys differ between versions and locales, so a preset without
-    `template` leaves them alone and the note says so.
+    an Output Module the artist already set up correctly. After Effects
+    does not allow a script to change the format or codec, so Repair only
+    writes the file name and reports format and codec problems as notes.
 
     Args:
         product_name: Product name of the instance.
@@ -354,27 +337,21 @@ def build_repair(
         label = (
             preset["label"]
             or preset["format"]
-            or preset["template"]
             or "preset"
         )
-        needs_template = any(
+        if any(
             problem.key in ("not_allowed", "format", "codec")
             for problem in problems
-        )
-        needs_extension = any(
-            problem.key == "extension" for problem in problems
-        )
-        template = preset["template"] if (
-            needs_template or needs_extension
-        ) else ""
-        if needs_template and not template:
+        ):
             notes.append(
-                "Output Module {}: format or codec does not match '{}' and "
-                "the preset has no Output Module template, so only the file "
-                "name can be repaired.".format(index, label)
+                "Output Module {}: format or codec does not match '{}', "
+                "which After Effects cannot change from a script, so only "
+                "the file name is repaired.".format(index, label)
             )
 
-        write, note = _plan_name(product_name, index, preset, actual, template)
+        write, note = _plan_name(
+            product_name, index, preset, actual, module
+        )
         writes.append(write)
         if note:
             notes.append(note)
@@ -458,7 +435,7 @@ def _validate_preset(
     """Check all rules for one matching preset."""
     index = _get(module, "index", 1) or 1
     label = (
-        preset["label"] or preset["format"] or preset["template"] or "preset"
+        preset["label"] or preset["format"] or "preset"
     )
     problems: list[OutputProblem] = []
 
@@ -630,57 +607,70 @@ def _plan_name(
     index: int,
     preset: Mapping[str, Any],
     actual: OutputName,
-    template: str,
+    module: Any = None,
 ) -> tuple[ModuleRepair, str]:
     """Build the file name to write for one Output Module.
 
-    The extension follows the preset when a template is applied, because
-    the template's format decides what AE actually writes. Without a
-    template the current extension is kept: renaming '.mov' to '.mp4'
-    would only move the failure from validation to extraction.
+    The current extension is kept when the preset allows it, because
+    renaming '.mov' to '.mp4' would only move the failure from validation
+    to extraction.
 
     Args:
         product_name: Product name of the instance.
         index: Output Module index.
         preset: Normalized preset to write towards.
         actual: Parsed current file name.
-        template: Template to apply, empty when none.
 
     Returns:
         The planned write and a note about what it cannot fix.
     """
-    pattern = str(preset["name_pattern"] or PRODUCT_NAME_TOKEN)
-    _, pattern_extension = _split_name(pattern)
-
+    extension = _extension_for(preset, module, actual)
     note = ""
-    if template:
-        if preset["extensions"]:
-            extension = preset["extensions"][0]
-        else:
-            extension = pattern_extension
-    else:
-        # The format decides what AE writes, so only a template may move
-        # the extension. Renaming '.mov' to '.mp4' would just move the
-        # failure from validation to extraction.
-        extension = _real_extension(preset, actual) or pattern_extension
-        if not extension and preset["extensions"]:
-            # Nothing to preserve, so the preset names the extension.
-            extension = preset["extensions"][0]
-        if preset["extensions"] and extension not in preset["extensions"]:
-            current = "." + extension if extension else "no extension"
-            note = (
-                "Output Module {} is left with {}, which the preset does "
-                "not list ({}). Fix the format, or set a template on the "
-                "preset, so Repair can write the extension.".format(
-                    index,
-                    current,
-                    ", ".join("." + ext for ext in preset["extensions"]),
-                )
+    if preset["extensions"] and extension not in preset["extensions"]:
+        current = "." + extension if extension else "no extension"
+        note = (
+            "Output Module {} is left with {}, which the preset does not "
+            "list ({}). Fix the format, so the extension follows it.".format(
+                index,
+                current,
+                ", ".join("." + ext for ext in preset["extensions"]),
             )
+        )
 
     file_name = _name_from_pattern(product_name, preset, extension)
-    write = ModuleRepair(index=index, file_name=file_name, template=template)
-    return write, note
+    return ModuleRepair(index=index, file_name=file_name), note
+
+
+def _extension_for(
+    preset: Mapping[str, Any],
+    module: Any,
+    actual: OutputName,
+) -> str:
+    """Return the extension the Output Module format writes.
+
+    The format decides what After Effects actually writes, so it is
+    mapped to its extension first: an H.264 module always writes '.mp4',
+    even when the current file name still says '.mov'. Unknown formats
+    fall back to the current extension, then the pattern and the preset
+    extension.
+
+    Args:
+        preset: Normalized preset.
+        module: Output Module record with the current format.
+        actual: Parsed current file name.
+
+    Returns:
+        Extension without the dot, empty when none applies.
+    """
+    mapped = FORMAT_EXTENSIONS.get(_text(_get(module, "format", "")))
+    if mapped:
+        return mapped[0]
+
+    _, pattern_extension = _split_name(preset["name_pattern"])
+    extension = _real_extension(preset, actual) or pattern_extension
+    if not extension and preset["extensions"]:
+        extension = preset["extensions"][0]
+    return extension
 
 
 def _name_from_pattern(
@@ -770,17 +760,23 @@ def _split_name(text: Any) -> tuple[str, str]:
 def _normalize_preset(preset: Any) -> dict[str, Any]:
     """Return a preset as a dictionary with defaults filled in.
 
+    The extensions follow from the format when the preset does not list
+    them, so the settings do not repeat what After Effects implies.
+
     Args:
         preset: Preset model or dictionary from project settings.
 
     Returns:
         Normalized preset.
     """
+    format_name = _text(_get(preset, "format", ""))
     extensions = [
         str(ext).strip().lstrip(".").casefold()
         for ext in (_get(preset, "extensions", None) or [])
         if str(ext).strip()
     ]
+    if not extensions:
+        extensions = list(FORMAT_EXTENSIONS.get(format_name, ()))
 
     padding = _get(preset, "padding", DEFAULT_PADDING)
     try:
@@ -790,10 +786,7 @@ def _normalize_preset(preset: Any) -> dict[str, Any]:
 
     return {
         "label": str(_get(preset, "label", "") or "").strip(),
-        # Kept as written: `applyTemplate()` of the Repair action needs the
-        # name in its original case. Matching folds the case itself.
-        "template": str(_get(preset, "template", "") or "").strip(),
-        "format": _text(_get(preset, "format", "")),
+        "format": format_name,
         "codec": _text(_get(preset, "codec", "")),
         "name_pattern": str(_get(preset, "name_pattern", "") or ""),
         "extensions": extensions,

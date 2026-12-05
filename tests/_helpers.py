@@ -24,7 +24,6 @@ MP4 = {
     "format": "H.264",
     "codec": "",
     "name_pattern": "{product_name}",
-    "extensions": ["mp4"],
     "sequence": False,
     "padding": 5,
 }
@@ -33,21 +32,10 @@ EXR = {
     "format": "OpenEXR",
     "codec": "",
     "name_pattern": "{product_name}_[#####]",
-    "extensions": ["exr"],
     "sequence": True,
     "padding": 5,
 }
-PRORES = {
-    "label": "ProRes",
-    "template": "AYON ProRes",
-    "format": "",
-    "codec": "",
-    "name_pattern": "{product_name}",
-    "extensions": ["mov"],
-    "sequence": False,
-    "padding": 5,
-}
-PRESETS = [MP4, EXR, PRORES]
+PRESETS = [MP4, EXR]
 
 
 def load_api_module(spec_name, file_name):

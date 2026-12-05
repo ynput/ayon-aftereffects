@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import sys
 
-from _helpers import EXR, MP4, PRESETS, PRORES, load_api_module, run
+from _helpers import EXR, MP4, PRESETS, load_api_module, run
 
 RULES = load_api_module("ae_output_module", "output_module.py")
 
@@ -69,7 +69,7 @@ def test_later_matching_candidate_checks_all_rules():
         "file_name": "my_shot_final_[#####].exr",
     }
     presets = [
-        dict(EXR, template="First template", format="Other", codec="Other"),
+        dict(EXR, format="Other", codec="Other"),
         dict(EXR, extensions=["png"]),
         dict(EXR, name_pattern="{product_name}_other_[#####]"),
         dict(EXR, sequence=False),
@@ -84,11 +84,11 @@ def test_later_extension_fallback_candidate_is_valid():
     assert keys(validate([module], presets=[dict(EXR, padding=4), EXR])) == []
 
 
-def test_later_matching_template_candidate_is_valid():
+def test_later_matching_candidate_is_valid():
     module = {"index": 1, "name": "Shared template", "file_name": EXR_URL}
     presets = [
-        dict(EXR, template="Shared template", padding=4),
-        dict(EXR, template="Shared template"),
+        dict(EXR, padding=4),
+        dict(EXR),
     ]
     assert keys(validate([module], presets=presets)) == []
     assert not plan([module], presets=presets)
@@ -117,19 +117,8 @@ def test_candidates_cannot_combine_partial_matches():
     ]
     assert keys(validate([module], presets=presets)) == ["padding"]
     assert written(plan([module], presets=presets)) == [
-        (1, "my_shot_[####].exr", "")
+        (1, "my_shot_[####].exr")
     ]
-
-
-def test_template_match_is_valid():
-    problems = validate([
-        {
-            "index": 1,
-            "name": "AYON ProRes",
-            "file_name": "file:///D:/out/my_shot.mov",
-        }
-    ])
-    assert keys(problems) == [], keys(problems)
 
 
 def test_extension_fallback_without_format():
@@ -290,9 +279,9 @@ def plan(modules, product_name="my_shot", presets=None):
 
 
 def written(repair_plan):
-    """Return `(index, file_name, template)` for every planned write."""
+    """Return `(index, file_name)` for every planned write."""
     return [
-        (write.index, write.file_name, write.template)
+        (write.index, write.file_name)
         for write in repair_plan.writes
     ]
 
@@ -307,7 +296,7 @@ def test_wrong_product_name_is_renamed():
             }
         ]
     )
-    assert written(repair_plan) == [(1, "my_shot.mp4", "")], written(
+    assert written(repair_plan) == [(1, "my_shot.mp4")], written(
         repair_plan
     )
     assert repair_plan.notes == (), repair_plan.notes
@@ -324,7 +313,7 @@ def test_product_name_case_is_preserved():
         ],
         product_name="My_Shot_FINAL",
     )
-    assert written(repair_plan) == [(1, "My_Shot_FINAL.mp4", "")], written(
+    assert written(repair_plan) == [(1, "My_Shot_FINAL.mp4")], written(
         repair_plan
     )
 
@@ -358,7 +347,7 @@ def test_only_failing_module_is_written():
             },
         ]
     )
-    assert written(repair_plan) == [(2, "my_shot.mp4", "")], written(
+    assert written(repair_plan) == [(2, "my_shot.mp4")], written(
         repair_plan
     )
 
@@ -373,7 +362,7 @@ def test_missing_frame_token_is_added():
             }
         ]
     )
-    assert written(repair_plan) == [(1, "my_shot_[#####].exr", "")], written(
+    assert written(repair_plan) == [(1, "my_shot_[#####].exr")], written(
         repair_plan
     )
 
@@ -388,7 +377,7 @@ def test_wrong_padding_is_corrected():
             }
         ]
     )
-    assert written(repair_plan) == [(1, "my_shot_[#####].exr", "")], written(
+    assert written(repair_plan) == [(1, "my_shot_[#####].exr")], written(
         repair_plan
     )
 
@@ -405,13 +394,13 @@ def test_appended_frame_number_is_repaired():
             }
         ]
     )
-    assert written(repair_plan) == [(1, "my_shot_[#####].exr", "")], written(
+    assert written(repair_plan) == [(1, "my_shot_[#####].exr")], written(
         repair_plan
     )
     assert repair_plan.notes == (), repair_plan.notes
 
 
-def test_unknown_format_uses_the_template():
+def test_unknown_format_keeps_the_current_name():
     repair_plan = plan(
         [
             {
@@ -421,8 +410,8 @@ def test_unknown_format_uses_the_template():
             }
         ]
     )
-    # MP4 is the first preset and has no template, so format stays manual
-    assert written(repair_plan) == [(1, "my_shot.mp4", "")], written(
+    # MP4 is the first preset, so its name pattern is used
+    assert written(repair_plan) == [(1, "my_shot.mp4")], written(
         repair_plan
     )
     assert any("format or codec" in note for note in repair_plan.notes), (
@@ -430,24 +419,8 @@ def test_unknown_format_uses_the_template():
     )
 
 
-def test_template_preset_switches_format_and_extension():
-    repair_plan = plan(
-        [
-            {
-                "index": 1,
-                "format": "MPEG-4",
-                "file_name": "file:///D:/out/my_shot.mp4",
-            }
-        ],
-        presets=[PRORES],
-    )
-    assert written(repair_plan) == [(1, "my_shot.mov", "AYON ProRes")], (
-        written(repair_plan)
-    )
-    assert repair_plan.notes == (), repair_plan.notes
-
-
-def test_extension_is_not_moved_without_template():
+def test_repair_uses_the_extension_of_the_format():
+    # An H.264 module writes '.mp4', even when the name still says '.mov'
     repair_plan = plan(
         [
             {
@@ -457,12 +430,10 @@ def test_extension_is_not_moved_without_template():
             }
         ]
     )
-    assert written(repair_plan) == [(1, "my_shot.mov", "")], written(
+    assert written(repair_plan) == [(1, "my_shot.mp4")], written(
         repair_plan
     )
-    assert any("extension" in note for note in repair_plan.notes), (
-        repair_plan.notes
-    )
+    assert repair_plan.notes == (), repair_plan.notes
 
 
 def test_pattern_extension_is_kept():
@@ -471,7 +442,7 @@ def test_pattern_extension_is_kept():
         [{"index": 1, "format": "H.264", "file_name": "file:///D:/out/x.mp4"}],
         presets=[preset],
     )
-    assert written(repair_plan) == [(1, "my_shot.mp4", "")], written(
+    assert written(repair_plan) == [(1, "my_shot.mp4")], written(
         repair_plan
     )
 
@@ -493,14 +464,17 @@ def test_no_modules_plans_nothing():
     assert repair_plan.notes == (), repair_plan.notes
 
 
-#: Name used when an instance is created
+#: File name the matched preset asks for
 def name(fmt, file_name, presets=None, product_name="MyShot"):
-    """Return the creation name for one Output Module record."""
-    return RULES.creation_name(
-        product_name,
-        {"index": 1, "format": fmt, "file_name": file_name},
-        PRESETS if presets is None else presets,
-    )
+    """Return the file name of the preset matching the Output Module."""
+    module = {"index": 1, "format": fmt, "file_name": file_name}
+    presets = PRESETS if presets is None else presets
+    actual = RULES.parse_output_name(file_name)
+    normalized = [RULES._normalize_preset(preset) for preset in presets]
+    preset = RULES.match_preset(module, normalized, actual)
+    if preset is None or not actual.name:
+        return None
+    return RULES.preset_name(product_name, preset, module)
 
 
 def test_sequence_format_gets_the_frame_token():
@@ -556,7 +530,7 @@ def test_sequence_preset_pattern_without_token_is_repairable():
         ],
         presets=[preset],
     )
-    assert written(repair_plan) == [(1, "my_shot_[#####].exr", "")], written(
+    assert written(repair_plan) == [(1, "my_shot_[#####].exr")], written(
         repair_plan
     )
     problems = validate(
@@ -604,13 +578,20 @@ def test_dotted_product_name_is_repaired():
         ],
         product_name="my.shot",
     )
-    assert written(repair_plan) == [(1, "my.shot.mp4", "")], written(
+    assert written(repair_plan) == [(1, "my.shot.mp4")], written(
         repair_plan
     )
 
 
 def test_codec_is_named_when_no_preset_allows_it():
-    presets = [dict(PRORES, format="QuickTime", codec="ProRes 422 HQ")]
+    presets = [{
+        "label": "ProRes",
+        "format": "QuickTime",
+        "codec": "ProRes 422 HQ",
+        "name_pattern": "{product_name}",
+        "sequence": False,
+        "padding": 5,
+    }]
     problems = validate(
         [
             {
@@ -637,7 +618,7 @@ def test_missing_name_is_repaired_with_the_preset_extension():
         [{"index": 1, "format": "H.264", "file_name": ""}],
         presets=[preset],
     )
-    assert written(repair_plan) == [(1, "my_shot_main.mp4", "")], written(
+    assert written(repair_plan) == [(1, "my_shot_main.mp4")], written(
         repair_plan
     )
     after = validate(
@@ -667,7 +648,7 @@ def test_token_in_a_single_file_preset_is_dropped():
         ],
         presets=[preset],
     )
-    assert written(repair_plan) == [(1, "my_shot.exr", "")], written(
+    assert written(repair_plan) == [(1, "my_shot.exr")], written(
         repair_plan
     )
     after = validate(
@@ -681,6 +662,59 @@ def test_token_in_a_single_file_preset_is_dropped():
         presets=[preset],
     )
     assert keys(after) == [], keys(after)
+
+
+def test_preset_name_sequence_gets_frame_token():
+    name = RULES.preset_name(
+        "my_shot", EXR, {"file_name": "/d/out/my_shot.exr"}
+    )
+    assert name == "my_shot_[#####].exr", name
+
+
+def test_preset_name_keeps_current_extension():
+    name = RULES.preset_name(
+        "my_shot",
+        dict(EXR, extensions=[]),
+        {"file_name": "/d/out/other.exr"},
+    )
+    assert name == "my_shot_[#####].exr", name
+
+
+def test_preset_name_single_file_drops_frame_token():
+    name = RULES.preset_name(
+        "my_shot",
+        dict(MP4, name_pattern="{product_name}_[#####]"),
+        {"file_name": "/d/out/other.mp4"},
+    )
+    assert name == "my_shot.mp4", name
+
+
+def test_preset_name_keeps_current_extension_over_pattern_and_format():
+    preset = dict(EXR, name_pattern="{product_name}_[#####].exr")
+    name = RULES.preset_name(
+        "my_shot", preset, {"file_name": "/d/out/other.mov"}
+    )
+    assert name == "my_shot_[#####].mov", name
+
+
+def test_preset_name_strips_appended_frame_digits_from_extension():
+    preset = dict(EXR, name_pattern="{product_name}_[#####]")
+    name = RULES.preset_name(
+        "my_shot", preset, {"file_name": "/d/out/my_shot.exr00835"}
+    )
+    assert name == "my_shot_[#####].exr", name
+
+
+def test_preset_name_keeps_current_mp4_extension():
+    name = RULES.preset_name(
+        "my_shot", EXR, {"file_name": "/d/out/other.mp4"}
+    )
+    assert name == "my_shot_[#####].mp4", name
+
+
+def test_preset_name_uses_preset_extension():
+    name = RULES.preset_name("my_shot", EXR, {"file_name": "/d/out/x"})
+    assert name == "my_shot_[#####].exr", name
 
 
 if __name__ == "__main__":
