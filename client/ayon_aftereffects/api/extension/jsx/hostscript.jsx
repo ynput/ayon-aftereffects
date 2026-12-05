@@ -1122,7 +1122,7 @@ function render(target_folder, comp_id) {
             render_item.render = true;
 
             var om1 = render_item.outputModule(1);
-            var file_name = File.decode( om1.file.name ).replace('℗', ''); // Name contains special character, space?
+            var file_name = File.decode( om1.file.name ).replace(/\u2117 ?/g, '');
 
             var targetFolder = new Folder(target_folder);
             if (!targetFolder.exists) {
