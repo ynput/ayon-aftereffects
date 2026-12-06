@@ -419,14 +419,6 @@ class RenderCreator(Creator):
         for created_inst, _changes in update_list:
             api.get_stub().imprint(created_inst.get("instance_id"),
                                    created_inst.data_to_store())
-            if (
-                {"folderPath", "task"} & set(_changes.changed_keys)
-                or not created_inst.transient_data.get(
-                    "output_module_profile", [])
-            ):
-                # The context changed, or the transient data is missing
-                # (older workfile, publisher reload): resolve it again.
-                self._set_output_module_profile(created_inst)
             name_change = _changes.get("productName")
             if self.rename_comp_to_product_name and name_change:
                 api.get_stub().rename_item(created_inst.data["members"][0],
