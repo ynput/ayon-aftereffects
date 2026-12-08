@@ -1,6 +1,6 @@
 import re
 
-from ayon_core.lib import BoolDef, UISeparatorDef, EnumDef
+from ayon_core.lib import BoolDef, UISeparatorDef, EnumDef, MaterialSymbolsIcon
 from ayon_core.pipeline import (
     Creator,
     CreatedInstance,
@@ -25,7 +25,7 @@ class RenderCreator(Creator):
     product_base_type = "render"
     product_type = product_base_type
     description = "Render creator"
-    icon = "eye"
+    icon = MaterialSymbolsIcon("photo_library")
     settings_category = "aftereffects"
 
     create_allow_context_change = True
