@@ -33,8 +33,11 @@ class AEWorkfileCreator(AutoCreator):
                 self._add_instance_to_context(instance)
 
     def update_instances(self, update_list):
-        # nothing to change on workfiles
-        pass
+        for created_inst, _changes in update_list:
+            api.get_stub().imprint(
+                created_inst.get("instance_id"),
+                created_inst.data_to_store()
+            )
 
     def create(self, options=None):
         existing_instance = None
