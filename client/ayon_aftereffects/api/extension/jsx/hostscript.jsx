@@ -591,7 +591,9 @@ function getRenderInfo(comp_id){
                     JSON.stringify({
                         "file_name": file_url,
                         "width": render_item.comp.width,
-                        "height": render_item.comp.height
+                        "height": render_item.comp.height,
+                        "time_span_start": render_item.timeSpanStart,
+                        "time_span_duration": render_item.timeSpanDuration
                     })
                 );
             }
