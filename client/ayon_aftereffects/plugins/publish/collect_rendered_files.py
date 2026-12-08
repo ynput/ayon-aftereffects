@@ -128,9 +128,9 @@ class CollectExistingFrames(pyblish.api.InstancePlugin):
         frames_length = frames_pattern.count("#")
         for frame in range(frame_start, frame_end + 1):
             frame_str = "%0*d" % (frames_length, int(frame))
-            render_queue_path = render_queue_path.replace(
-                frames_pattern, frame_str)
-            expected_files.append(render_queue_path)
+            expected_files.append(
+                render_queue_path.replace(frames_pattern, frame_str)
+            )
 
     def _normalize_path(self, path):
         """AE might return path like '/c/Users/...', convert to proper path"""
