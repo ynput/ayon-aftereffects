@@ -307,9 +307,9 @@ function importFile(path, item_name, import_options){
         return _prepareError("Couldn't parse import options " + import_options);
     }
 
-    app.beginUndoGroup("Import File");
     fp = new File(path);
     if (fp.exists){
+        app.beginUndoGroup("Import File");
         try {
             im_opt = new ImportOptions(fp);
             importAsType = import_options["ImportAsType"];
@@ -346,20 +346,20 @@ function importFile(path, item_name, import_options){
             ) {
               comp.mainSource.conformFrameRate = import_options['fps'];
             }
+            if (comp){
+                comp.name = item_name;
+                comp.label = 9; // Green
+                ret = {"name": comp.name, "id": comp.id}
+            }
         } catch (error) {
-            return _prepareError(error.toString() + importOptions.file.fsName);
+            return _prepareError(error.toString() + " " + path);
         } finally {
             fp.close();
+            app.endUndoGroup();
         }
     }else{
 	    return _prepareError("File " + path + " not found.");
     }
-    if (comp){
-        comp.name = item_name;
-        comp.label = 9; // Green
-        ret = {"name": comp.name, "id": comp.id}
-    }
-    app.endUndoGroup();
 
     return JSON.stringify(ret);
 }
@@ -388,14 +388,13 @@ function replaceItem(item_id, path, item_name){
      *    path (string): absolute path to new file
      *    item_name (string): new composition name
      */
-    app.beginUndoGroup("Replace File");
-
     fp = new File(path);
     if (!fp.exists){
         return _prepareError("File " + path + " not found.");
     }
     var item = app.project.itemByID(item_id);
     if (item){
+        app.beginUndoGroup("Replace File");
         try{
             if (isFileSequence(item)) {
                 item.replaceWithSequence(fp, false);
@@ -405,14 +404,14 @@ function replaceItem(item_id, path, item_name){
 
             item.name = item_name;
         } catch (error) {
-            return _prepareError(error.toString() + path);
+            return _prepareError(error.toString() + " " + path);
         } finally {
             fp.close();
+            app.endUndoGroup();
         }
     }else{
         return _prepareError("There is no item with "+ item_id);
     }
-    app.endUndoGroup();
 }
 
 function renameItem(item_id, new_name){
@@ -427,7 +426,7 @@ function renameItem(item_id, new_name){
     if (item){
         item.name = new_name;
     }else{
-        return _prepareError("There is no composition with "+ comp_id);
+        return _prepareError("There is no composition with "+ item_id);
     }
 }
 
@@ -442,7 +441,7 @@ function deleteItem(item_id){
     if (item){
         item.remove();
     }else{
-        return _prepareError("There is no composition with "+ comp_id);
+        return _prepareError("There is no composition with "+ item_id);
     }
 }
 
@@ -1123,7 +1122,7 @@ function render(target_folder, comp_id) {
             render_item.render = true;
 
             var om1 = render_item.outputModule(1);
-            var file_name = File.decode( om1.file.name ).replace('℗', ''); // Name contains special character, space?
+            var file_name = File.decode( om1.file.name ).replace(/\u2117 ?/g, '');
 
             var targetFolder = new Folder(target_folder);
             if (!targetFolder.exists) {
@@ -1224,8 +1223,9 @@ function addPlaceholder(name, width, height, fps, duration){
         return _prepareSingleValue(item.id);
     }catch (error) {
         writeLn(_prepareError("Cannot add placeholder " + error.toString()));
+    }finally{
+        app.endUndoGroup();
     }
-    app.endUndoGroup();
 }
 
 function addItemInstead(placeholder_item_id, item_id){
