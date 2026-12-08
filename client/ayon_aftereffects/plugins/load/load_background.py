@@ -46,7 +46,7 @@ class BackgroundLoader(api.AfterEffectsLoader):
             )
 
         self[:] = [loaded_item]
-        namespace = namespace or loaded_item
+        namespace = namespace or loaded_item_name
 
         return api.containerise(
             name,
