@@ -4,7 +4,8 @@ import re
 import sys
 import json
 import contextlib
-import pyblish
+import pyblish.api
+import pyblish.util
 from typing import Union
 
 from ayon_core.pipeline.context_tools import get_current_task_entity
@@ -190,12 +191,12 @@ def set_settings(
         return
 
     for comp_id in comp_ids:
-        msg = f"Setting for comp {comp_id} " + msg
-        log.debug(msg)
+        comp_msg = f"Setting for comp {comp_id} " + msg
+        log.debug(comp_msg)
         stub.set_comp_properties(comp_id, frame_start, frames_duration,
                                  fps, width, height)
         if print_msg:
-            stub.print_msg(msg)
+            stub.print_msg(comp_msg)
 
 
 def find_close_plugin(close_plugin_name, log):

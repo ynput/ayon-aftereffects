@@ -307,9 +307,9 @@ function importFile(path, item_name, import_options){
         return _prepareError("Couldn't parse import options " + import_options);
     }
 
-    app.beginUndoGroup("Import File");
     fp = new File(path);
     if (fp.exists){
+        app.beginUndoGroup("Import File");
         try {
             im_opt = new ImportOptions(fp);
             importAsType = import_options["ImportAsType"];
@@ -346,20 +346,20 @@ function importFile(path, item_name, import_options){
             ) {
               comp.mainSource.conformFrameRate = import_options['fps'];
             }
+            if (comp){
+                comp.name = item_name;
+                comp.label = 9; // Green
+                ret = {"name": comp.name, "id": comp.id}
+            }
         } catch (error) {
-            return _prepareError(error.toString() + importOptions.file.fsName);
+            return _prepareError(error.toString() + " " + path);
         } finally {
             fp.close();
+            app.endUndoGroup();
         }
     }else{
 	    return _prepareError("File " + path + " not found.");
     }
-    if (comp){
-        comp.name = item_name;
-        comp.label = 9; // Green
-        ret = {"name": comp.name, "id": comp.id}
-    }
-    app.endUndoGroup();
 
     return JSON.stringify(ret);
 }
@@ -388,14 +388,13 @@ function replaceItem(item_id, path, item_name){
      *    path (string): absolute path to new file
      *    item_name (string): new composition name
      */
-    app.beginUndoGroup("Replace File");
-
     fp = new File(path);
     if (!fp.exists){
         return _prepareError("File " + path + " not found.");
     }
     var item = app.project.itemByID(item_id);
     if (item){
+        app.beginUndoGroup("Replace File");
         try{
             if (isFileSequence(item)) {
                 item.replaceWithSequence(fp, false);
@@ -405,14 +404,14 @@ function replaceItem(item_id, path, item_name){
 
             item.name = item_name;
         } catch (error) {
-            return _prepareError(error.toString() + path);
+            return _prepareError(error.toString() + " " + path);
         } finally {
             fp.close();
+            app.endUndoGroup();
         }
     }else{
         return _prepareError("There is no item with "+ item_id);
     }
-    app.endUndoGroup();
 }
 
 function renameItem(item_id, new_name){
@@ -427,7 +426,7 @@ function renameItem(item_id, new_name){
     if (item){
         item.name = new_name;
     }else{
-        return _prepareError("There is no composition with "+ comp_id);
+        return _prepareError("There is no composition with "+ item_id);
     }
 }
 
@@ -442,7 +441,7 @@ function deleteItem(item_id){
     if (item){
         item.remove();
     }else{
-        return _prepareError("There is no composition with "+ comp_id);
+        return _prepareError("There is no composition with "+ item_id);
     }
 }
 
@@ -1035,27 +1034,27 @@ function getAudioUrlForComp(comp_id){
      * Only single AVLayer is expected!
      * Used for collecting Audio
      *
+     * Layers without a source file, like precomps, are skipped.
+     *
      * Args:
      *    comp_id (int): id of composition
      * Return:
-     *    (str) with url to audio content
+     *    (str) with url to audio content, empty if there is none
      */
     var item = app.project.itemByID(comp_id);
     if (item){
-        for (i = 1; i <= item.numLayers; ++i){
+        for (var i = 1; i <= item.numLayers; ++i){
             var layer = item.layers[i];
-            if (layer instanceof AVLayer){
-                if (layer.hasAudio){
-                    source_url = layer.source.file.fsName.toString()
-                    return _prepareSingleValue(source_url);
-                }
+            if (layer instanceof AVLayer && layer.hasAudio &&
+                    layer.source instanceof FootageItem &&
+                    layer.source.file){
+                return _prepareSingleValue(layer.source.file.fsName);
             }
-
         }
     }else{
         return _prepareError("There is no composition with "+ comp_id);
     }
-
+    return _prepareSingleValue("");
 }
 
 function addItemAsLayerToComp(comp_id, item_id, found_comp){
@@ -1526,6 +1525,7 @@ function render(target_folder, comp_id) {
     for (var i = 1; i <= renderQueue.numItems; ++i){
         queue_items.push(renderQueue.item(i));
     }
+    var rendered = [];
     for (var i = 0; i < queue_items.length; ++i){
         var render_item = queue_items[i];
         var composition = render_item.comp;
@@ -1538,13 +1538,18 @@ function render(target_folder, comp_id) {
             render_item.render = true;
 
             var om1 = render_item.outputModule(1);
-            var file_name = File.decode( om1.file.name ).replace('℗', ''); // Name contains special character, space?
+            var file_name = File.decode( om1.file.name ).replace(/\u2117 ?/g, '');
 
             var targetFolder = new Folder(target_folder);
             if (!targetFolder.exists) {
                 targetFolder.create();
             }
 
+            rendered.push({
+                "item": render_item,
+                "file_info": om1.getSettings(
+                    GetSettingsFormat.STRING_SETTABLE)["Output File Info"]
+            });
             om1.file = new File(targetFolder.fsName + '/' + file_name);
         }else{
             if (render_item.status != RQItemStatus.DONE){
@@ -1554,8 +1559,23 @@ function render(target_folder, comp_id) {
 
     }
     app.beginSuppressDialogs();
-    app.project.renderQueue.render();
-    app.endSuppressDialogs(false);
+    try {
+        app.project.renderQueue.render();
+    } finally {
+        app.endSuppressDialogs(false);
+
+        // Point the output back to where it was before the render. A done
+        // or stopped item cannot be edited, so re-queue it first. Restore
+        // with setSettings, assigning a File drops non-ASCII characters.
+        for (var i = 0; i < rendered.length; ++i){
+            var item = rendered[i].item;
+            if (!_canEditOutput(item)){
+                item = _duplicate_with_settings(item);
+            }
+            item.outputModule(1).setSettings(
+                {"Output File Info": rendered[i].file_info});
+        }
+    }
 }
 
 function getRenderQueueComps() {
@@ -1619,8 +1639,9 @@ function addPlaceholder(name, width, height, fps, duration){
         return _prepareSingleValue(item.id);
     }catch (error) {
         writeLn(_prepareError("Cannot add placeholder " + error.toString()));
+    }finally{
+        app.endUndoGroup();
     }
-    app.endUndoGroup();
 }
 
 function addItemInstead(placeholder_item_id, item_id){

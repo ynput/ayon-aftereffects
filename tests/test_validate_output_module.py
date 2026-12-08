@@ -135,6 +135,7 @@ def _install_stand_ins():
         BoolDef=object,
         EnumDef=object,
         UISeparatorDef=object,
+        MaterialSymbolsIcon=lambda *args, **kwargs: None,
     )
     module(
         "ayon_core.pipeline",

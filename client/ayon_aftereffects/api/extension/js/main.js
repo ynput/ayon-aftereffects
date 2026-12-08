@@ -183,10 +183,12 @@ function main(websocket_url){
     RPC.addRoute('AfterEffects.import_file', function (data) {
         log.warn('Server called client route "import_file":', data);
         var escapedPath = EscapeStringForJSX(data.path);
+        var escapedName = EscapeStringForJSX(data.item_name);
+        var escapedOptions = EscapeStringForJSX(
+            JSON.stringify(data.import_options));
         return runEvalScript("importFile('" + escapedPath +"', " +
-                                         "'" + data.item_name + "'," +
-                                         "'" + JSON.stringify(
-                                         data.import_options) + "')")
+                                         "'" + escapedName + "'," +
+                                         "'" + escapedOptions + "')")
             .then(function(result){
                 log.warn("importFile: " + result);
                 return result;
@@ -196,9 +198,10 @@ function main(websocket_url){
     RPC.addRoute('AfterEffects.replace_item', function (data) {
         log.warn('Server called client route "replace_item":', data);
         var escapedPath = EscapeStringForJSX(data.path);
+        var escapedName = EscapeStringForJSX(data.item_name);
         return runEvalScript("replaceItem(" + data.item_id + ", " +
                                      "'" + escapedPath + "', " +
-                                     "'" + data.item_name + "')")
+                                     "'" + escapedName + "')")
             .then(function(result){
                 log.warn("replaceItem: " + result);
                 return result;
@@ -207,8 +210,9 @@ function main(websocket_url){
 
     RPC.addRoute('AfterEffects.rename_item', function (data) {
         log.warn('Server called client route "rename_item":', data);
+        var escapedName = EscapeStringForJSX(data.item_name);
         return runEvalScript("renameItem(" + data.item_id + ", " +
-                                         "'" + data.item_name + "')")
+                                         "'" + escapedName + "')")
             .then(function(result){
                 log.warn("renameItem: " + result);
                 return result;
@@ -226,7 +230,8 @@ function main(websocket_url){
 
     RPC.addRoute('AfterEffects.imprint', function (data) {
         log.warn('Server called client route "imprint":', data);
-        var escaped = data.payload.replace(/\n/g, "\\n");
+        var escaped = EscapeStringForJSX(data.payload)
+            .replace(/\n/g, "\\n");
         return runEvalScript("imprint('" + escaped +"')")
             .then(function(result){
                 log.warn("imprint: " + result);
@@ -355,8 +360,9 @@ function main(websocket_url){
 
     RPC.addRoute('AfterEffects.import_background', function (data) {
         log.warn('Server called client route "import_background":', data);
+        var escapedName = EscapeStringForJSX(data.comp_name);
         return runEvalScript("importBackground(" + data.comp_id + ", " +
-                                               "'" + data.comp_name + "', " +
+                                               "'" + escapedName + "', " +
                                                JSON.stringify(data.files) + ")")
             .then(function(result){
                 log.warn("importBackground: " + result);
@@ -366,8 +372,9 @@ function main(websocket_url){
 
     RPC.addRoute('AfterEffects.reload_background', function (data) {
         log.warn('Server called client route "reload_background":', data);
+        var escapedName = EscapeStringForJSX(data.comp_name);
         return runEvalScript("reloadBackground(" + data.comp_id + ", " +
-                                               "'" + data.comp_name + "', " +
+                                               "'" + escapedName + "', " +
                                                JSON.stringify(data.files) + ")")
             .then(function(result){
                 log.warn("reloadBackground: " + result);
