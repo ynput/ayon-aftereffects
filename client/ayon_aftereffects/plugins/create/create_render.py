@@ -417,18 +417,10 @@ class RenderCreator(Creator):
         self._add_new_instance(product_name, data)
 
     def update_instances(self, update_list):
-        for created_inst, changes in update_list:
-            # Transient data is not stored in the workfile, so the profile
-            #   is refreshed when it is missing or the context changed.
-            if (
-                "output_module_profile" not in created_inst.transient_data
-                or {"folderPath", "task"} & set(changes.changed_keys)
-            ):
-                self._set_output_module_profile(created_inst)
-
+        for created_inst, _changes in update_list:
             api.get_stub().imprint(created_inst.get("instance_id"),
                                    created_inst.data_to_store())
-            name_change = changes.get("productName")
+            name_change = _changes.get("productName")
             if self.rename_comp_to_product_name and name_change:
                 api.get_stub().rename_item(created_inst.data["members"][0],
                                            name_change.new_value)
