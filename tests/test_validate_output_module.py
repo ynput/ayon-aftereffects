@@ -375,22 +375,41 @@ def test_creator_stores_a_copy():
     assert COMP_PROFILE["output"]["label"] == "OpenEXR Sequence"
 
 
-def test_creator_stores_profile_on_existing_instance():
-    creator = _creator([DEFAULT_PROFILE, COMP_PROFILE])
+def _collect_instance(creator, instance_data):
+    """Create an instance from the stubbed create context."""
     creator.identifier = "render"
     creator.sync_with_render_queue = False
     creator._handle_legacy = lambda data: data
-    create_mod.cache_and_get_instances = lambda _creator: [{
+    create_mod.cache_and_get_instances = lambda _creator: [instance_data]
+    creator.collect_instances()
+    return creator.added[0]
+
+
+def test_creator_stores_profile_on_existing_instance():
+    creator = _creator([DEFAULT_PROFILE, COMP_PROFILE])
+    _collect_instance(creator, {
         "creator_identifier": "render",
         "members": [1],
         "folderPath": "/shot",
         "task": "comp",
-    }]
-    creator.collect_instances()
+    })
     assert _profile_of(creator.added[0]) == COMP_PROFILE
 
 
-def test_creator_updates_profile_when_task_changes():
+def test_creator_collects_profile_for_current_task():
+    """The profile is resolved again on every collection."""
+    creator = _creator([DEFAULT_PROFILE, COMP_PROFILE])
+    _collect_instance(creator, {
+        "creator_identifier": "render",
+        "members": [1],
+        "folderPath": "/shot",
+        "task": "anim",
+    })
+    assert _profile_of(creator.added[0]) == DEFAULT_PROFILE
+
+
+def test_update_instances_keeps_profile():
+    """Updating an instance must not re-resolve the profile."""
     creator = _creator([DEFAULT_PROFILE, COMP_PROFILE])
     creator._add_new_instance(
         "renderMain", {"folderPath": "/shot", "task": "comp"}
@@ -398,17 +417,6 @@ def test_creator_updates_profile_when_task_changes():
     instance = creator.added[0]
     instance.data["task"] = "anim"
     creator.update_instances([(instance, _Changes("task"))])
-    assert _profile_of(instance) == DEFAULT_PROFILE
-
-
-def test_creator_refreshes_missing_profile_on_update():
-    creator = _creator([DEFAULT_PROFILE, COMP_PROFILE])
-    creator._add_new_instance(
-        "renderMain", {"folderPath": "/shot", "task": "comp"}
-    )
-    instance = creator.added[0]
-    instance.transient_data.pop("output_module_profile")
-    creator.update_instances([(instance, _Changes("variant"))])
     assert _profile_of(instance) == COMP_PROFILE
 
 
