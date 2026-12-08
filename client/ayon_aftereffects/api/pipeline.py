@@ -226,7 +226,7 @@ def ls():
         if missing:
             log.warning("Container '%s' is missing required keys: %s",
                         item, missing)
-            return
+            continue
 
         # Append transient data
         data["objectName"] = item.name.replace(stub.LOADED_ICON, '')
