@@ -110,7 +110,7 @@ class RenderCreator(Creator):
             instance_data["members"] = [comp.id]
             instance_data["creator_attributes"] = creator_attributes
             if self.rename_comp_to_product_name:
-                instance_data["orig_comp_name"] = composition_name
+                instance_data["orig_comp_name"] = comp.name
 
             self._add_new_instance(comp_product_name, instance_data)
 
@@ -327,7 +327,7 @@ class RenderCreator(Creator):
             "variant": variant,
             "composition_name": composition_name,
             "members": [comp.id],
-            "orig_comp_name": composition_name,
+            "orig_comp_name": comp.name,
             "creator_attributes": {
                 "render_target": "local",
                 "mark_for_review": self.mark_for_review,
