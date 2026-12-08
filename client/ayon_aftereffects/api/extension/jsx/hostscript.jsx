@@ -688,17 +688,6 @@ function importBackground(comp_id, composition_name, files_to_import){
     if (comp_id){
         comp = app.project.itemByID(comp_id);
         folder = comp.parentFolder;
-    }else{
-        if (app.project.selection.length > 1){
-            return _prepareError(
-                "Too many items selected, select only target composition!");
-        }else{
-            selected_item = app.project.activeItem;
-            if (selected_item instanceof Folder){
-                comp = selected_item;
-                folder = selected_item;
-            }
-        }
     }
 
     if (files_to_import){
