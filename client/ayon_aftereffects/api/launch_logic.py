@@ -26,6 +26,16 @@ from ayon_core.addon import AddonsManager
 from ayon_core.tools.utils import get_ayon_qt_app
 from ayon_core.pipeline.context_tools import get_current_context
 from ayon_core.pipeline.workfile import save_next_version
+# TODO: Import directly once 'package.py' requires an ayon-core version
+#   with task in-use notification (ynput/ayon-core#2160). Until then the
+#   addon also works with older ayon-core versions.
+try:
+    from ayon_core.pipeline.workfile.task_usage import (
+        install_task_usage_tracker,
+    )
+    HAS_TASK_IN_USE = True
+except ImportError:
+    HAS_TASK_IN_USE = False
 
 from ayon_aftereffects.api import ae_host_tools
 
@@ -137,14 +147,22 @@ def main(*subprocess_args):
             )
         )
 
-    elif workfiles_on_launch:
-        save = False
-        if os.getenv("WORKFILES_SAVE_AS"):
-            save = True
+    else:
+        if HAS_TASK_IN_USE:
+            # Context and workfile are read once After Effects is connected
+            launcher.execute_in_main_thread(
+                functools.partial(install_task_usage_tracker, host)
+            )
+        if workfiles_on_launch:
+            save = False
+            if os.getenv("WORKFILES_SAVE_AS"):
+                save = True
 
-        launcher.execute_in_main_thread(
-            lambda: ae_host_tools.show_tool_by_name("workfiles", save=save)
-        )
+            launcher.execute_in_main_thread(
+                lambda: ae_host_tools.show_tool_by_name(
+                    "workfiles", save=save
+                )
+            )
 
     sys.exit(app.exec_())
 
