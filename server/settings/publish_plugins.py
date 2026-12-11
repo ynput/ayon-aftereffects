@@ -30,6 +30,22 @@ class ValidateFootageLocationModel(BaseSettingsModel):
     active: bool = SettingsField(True, title="Active")
 
 
+class ValidateOutputModuleModel(BaseSettingsModel):
+    """Validate format, codec and file name of the Render Queue item"""
+
+    enabled: bool = SettingsField(
+        False,
+        title="Enabled",
+        description=(
+            "Disabled by default: enable it per project once the Output "
+            "Module profiles in 'Create Render' match the studio Output "
+            "Module settings."
+        ),
+    )
+    optional: bool = SettingsField(True, title="Optional")
+    active: bool = SettingsField(True, title="Active")
+
+
 class AfterEffectsPublishPlugins(BaseSettingsModel):
     CollectReview: CollectReviewPluginModel = SettingsField(
         default_factory=CollectReviewPluginModel,
@@ -42,6 +58,10 @@ class AfterEffectsPublishPlugins(BaseSettingsModel):
     ValidateFootageLocation: ValidateFootageLocationModel = SettingsField(
         default_factory=ValidateFootageLocationModel,
         title="Validate Footage Location",
+    )
+    ValidateOutputModule: ValidateOutputModuleModel = SettingsField(
+        default_factory=ValidateOutputModuleModel,
+        title="Validate Output Module",
     )
 
 
@@ -59,5 +79,10 @@ AE_PUBLISH_PLUGINS_DEFAULTS = {
         "skip_timelines_check": [
             ".*"
         ]
+    },
+    "ValidateOutputModule": {
+        "enabled": True,
+        "optional": True,
+        "active": True,
     },
 }

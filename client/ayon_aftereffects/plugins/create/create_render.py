@@ -1,6 +1,13 @@
+import copy
 import re
 
-from ayon_core.lib import BoolDef, UISeparatorDef, EnumDef, MaterialSymbolsIcon
+from ayon_core.lib import (
+    BoolDef,
+    EnumDef,
+    MaterialSymbolsIcon,
+    UISeparatorDef,
+    filter_profiles,
+)
 from ayon_core.pipeline import (
     Creator,
     CreatedInstance,
@@ -41,12 +48,13 @@ class RenderCreator(Creator):
     force_setting_values = True
     rename_comp_to_product_name = True
     sync_with_render_queue = False
+    output_module_profiles = []
 
     @staticmethod
     def _clean_composition_name(comp_name) -> str:
         """Strip characters that are not allowed in product names."""
         return re.sub(
-            "[^{}]+".format(PRODUCT_NAME_ALLOWED_SYMBOLS), "", comp_name
+            f"[^{PRODUCT_NAME_ALLOWED_SYMBOLS}]+", "", comp_name
         )
 
     @staticmethod
@@ -193,8 +201,66 @@ class RenderCreator(Creator):
             data=data,
             creator=self,
         )
+        self._set_output_module_profile(new_instance)
         api.get_stub().imprint(new_instance.id, new_instance.data_to_store())
         self._add_instance_to_context(new_instance)
+
+    def _set_output_module_profile(self, instance):
+        """Store the Output Module profile matching the instance context.
+
+        Transient data can be missing, for example for instances collected
+        from an older workfile or after a publisher reload, and it can be
+        stale after a context change. It is rewritten from the current
+        folder and task, and stored as an empty dict when no profile
+        matches so consumers can read it without null checks.
+
+        Args:
+            instance (CreatedInstance): Instance to update.
+        """
+        profile = self._get_output_module_profile(
+            instance.get("folderPath"), instance.get("task")
+        )
+        instance.transient_data["output_module_profile"] = profile or {}
+
+    def _get_output_module_profile(self, folder_path, task_name):
+        """Return the Output Module profile matching the instance context.
+
+        The profile is kept in the instance transient data for 'Validate
+        Output Module'. Transient data is not stored in the workfile, so
+        it is resolved for new instances, for instances collected from
+        the workfile and again when the folder or task changes.
+
+        Args:
+            folder_path (str): Folder path of the instance.
+            task_name (str): Task name of the instance, may be empty.
+
+        Returns:
+            dict | None: Copy of the best matching profile, `None` when
+                no profile is configured or none matches.
+        """
+        if not self.output_module_profiles or not folder_path:
+            return None
+
+        folder_entity = (
+            self.create_context.get_folder_entity(folder_path) or {}
+        )
+        task_entity = {}
+        if task_name:
+            task_entity = (
+                self.create_context.get_task_entity(folder_path, task_name)
+                or {}
+            )
+        profile = filter_profiles(
+            self.output_module_profiles,
+            {
+                "folder_types": folder_entity.get("folderType", ""),
+                "task_types": task_entity.get("taskType", ""),
+            },
+            logger=self.log,
+        )
+        if not profile:
+            return None
+        return copy.deepcopy(profile)
 
     def _ensure_comp_in_render_queue(
         self, stub: object, comp_id: int, comp_name: str
@@ -238,6 +304,7 @@ class RenderCreator(Creator):
                 instance = CreatedInstance.from_existing(
                     instance_data, self
                 )
+                self._set_output_module_profile(instance)
                 self._add_instance_to_context(instance)
                 members = instance.data.get("members")
                 if members:

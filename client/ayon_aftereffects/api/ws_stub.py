@@ -515,6 +515,109 @@ class AfterEffectsServerStub():
         records = self._to_records(self._handle_return(res))
         return records
 
+    def get_output_module_info(self, comp_id):
+        """Read Output Module settings of a composition's queue item.
+
+        Returns one record per output module with `index`, `name`,
+        `template`, `file_name`, `format`, `codec` and the raw AE
+        `settings` dictionary. The `settings` dictionary uses the labels
+        of the Output Module dialog, so it is passed along untouched to
+        discover version and locale specific keys.
+
+        Args:
+            comp_id (int): Composition item id.
+
+        Returns:
+            (list) of (dict): One record per Output Module.
+        """
+        res = self.websocketserver.call_on_client(
+            self, "AfterEffects.get_output_module_info", comp_id=comp_id
+        )
+
+        return self._handle_return(res) or []
+
+    def apply_output_module(self, comp_id, index, extension, codec=""):
+        """Apply the format of an Output Module, not its file name.
+
+        The file pattern is written by `fix_output_module` afterwards,
+        because the applied format decides the extension.
+
+        Args:
+            comp_id (int): Composition item id.
+            index (int): Output Module index, starting at 1.
+            extension (str): Extension the Output Module must write.
+            codec (str): Codec the Output Module must write.
+
+        Returns:
+            (dict): Record with `index`, `extension`, `format`,
+                `template_applied` and `error`.
+        """
+        res = self.websocketserver.call_on_client(
+            self,
+            "AfterEffects.apply_output_module",
+            comp_id=comp_id,
+            index=index,
+            extension=extension,
+            codec=codec,
+        )
+
+        return self._handle_return(res) or {}
+
+    def fix_output_module(
+        self, comp_id, index, file_name, template="", extension="", codec=""
+    ):
+        """Write the output file name of an Output Module.
+
+        Used by the Repair action of `ValidateOutputModule`. The output
+        folder is kept, only the file name is replaced, because AYON
+        rewrites the folder for every render anyway.
+
+        Args:
+            comp_id (int): Composition item id.
+            index (int): Output Module index, starting at 1.
+            file_name (str): New output file name without a folder.
+            template (str): Output Module template to apply first.
+            extension (str): Extension the Output Module must write.
+            codec (str): Codec the Output Module must write.
+
+        Returns:
+            (dict): Written record with `index`, `file_name`,
+                `extension`, `template_applied` and `error` when the
+                settings could not be aligned.
+        """
+        res = self.websocketserver.call_on_client(
+            self,
+            "AfterEffects.fix_output_module",
+            comp_id=comp_id,
+            index=index,
+            file_name=file_name,
+            template=template,
+            extension=extension,
+            codec=codec,
+        )
+
+        return self._handle_return(res) or {}
+
+    def get_missing_layer_sources(self, comp_id):
+        """Return layers of a composition whose source cannot render.
+
+        Footage that was removed from the project has no footage item
+        left to check, so `ValidateFootageItems` cannot see it. After
+        Effects still keeps the layers and renders them black.
+
+        Args:
+            comp_id (int): Composition item id.
+
+        Returns:
+            (list) of (dict): One record per unusable layer with `layer`
+                and `reason`.
+        """
+        res = self.websocketserver.call_on_client(
+            self, "AfterEffects.get_missing_layer_sources", comp_id=comp_id
+        )
+
+        return self._handle_return(res) or []
+
     def get_audio_url(self, item_id):
         """ Get audio layer absolute url for comp
 
@@ -766,7 +869,7 @@ class AfterEffectsServerStub():
             try:
                 parsed = json.loads(res)
             except json.decoder.JSONDecodeError:
-                raise ValueError("Received broken JSON {}".format(res))
+                raise ValueError(f"Received broken JSON {res}")
 
             if not parsed:  # empty list
                 return parsed
@@ -799,7 +902,7 @@ class AfterEffectsServerStub():
             try:
                 payload = json.loads(payload)
             except json.decoder.JSONDecodeError:
-                raise ValueError("Received broken JSON {}".format(payload))
+                raise ValueError(f"Received broken JSON {payload}")
 
         if isinstance(payload, dict):
             payload = [payload]
