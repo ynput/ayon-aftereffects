@@ -333,11 +333,19 @@ function importFile(path, item_name, import_options){
                 im_opt.sequence = true;
             }
 
+            // AE adds every import to the selection, so read the target first
+            // and deselect the import: the next load of a batch reads it too
+            var selection = app.project.selection;
+            var target_folder = null;
+            if (selection.length === 1 && selection[0] instanceof FolderItem){
+                target_folder = selection[0];
+            }
             comp = app.project.importFile(im_opt);
-
-            if (app.project.selection.length == 2 &&
-                app.project.selection[0] instanceof FolderItem){
-                 comp.parentFolder = app.project.selection[0]
+            if (comp){
+                comp.selected = false;
+                if (target_folder){
+                    comp.parentFolder = target_folder;
+                }
             }
             if (
                 comp instanceof FootageItem
