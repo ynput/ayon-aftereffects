@@ -21,6 +21,16 @@ from ayon_core.host import (
     ILoadHost,
     IPublishHost
 )
+# TODO: Import directly once 'package.py' requires an ayon-core version
+#   with task in-use notification (ynput/ayon-core#2160). Until then the
+#   addon also works with older ayon-core versions.
+try:
+    from ayon_core.host import ITaskInUseHost
+except ImportError:
+    class ITaskInUseHost:
+        """Interface is not available in older ayon-core versions."""
+
+
 from ayon_core.tools.utils import get_ayon_qt_app
 from ayon_aftereffects import AFTEREFFECTS_ADDON_ROOT
 
@@ -39,7 +49,9 @@ WORKFILE_BUILD_PATH = os.path.join(PLUGINS_DIR, "workfile_build")
 INVENTORY_PATH = os.path.join(PLUGINS_DIR, "inventory")
 
 
-class AfterEffectsHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
+class AfterEffectsHost(
+    HostBase, IWorkfileHost, ILoadHost, IPublishHost, ITaskInUseHost
+):
     name = "aftereffects"
 
     def __init__(self):
