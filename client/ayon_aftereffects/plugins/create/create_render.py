@@ -38,6 +38,7 @@ class RenderCreator(Creator):
 
     # Settings
     mark_for_review = True
+    use_composition_name = False
     force_setting_values = True
     rename_comp_to_product_name = True
     sync_with_render_queue = False
@@ -148,7 +149,8 @@ class RenderCreator(Creator):
                             "selected by default.",
                     default=True, label="Use selection"),
             BoolDef("use_composition_name",
-                    label="Use composition name in product"),
+                    label="Use composition name in product",
+                    default=self.use_composition_name),
             UISeparatorDef(),
             EnumDef(
                 "render_target",

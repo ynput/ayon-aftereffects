@@ -19,6 +19,16 @@ class CreateRenderPlugin(BaseSettingsModel):
         default_factory=list,
         title="Default Variants"
     )
+    use_composition_name: bool = SettingsField(
+        False,
+        title="Use composition name in product",
+        description=(
+            "Default state of the 'Use composition name in product' option "
+            "in the Publisher. Artists can still change it before creating. "
+            "The composition name is always added when several compositions "
+            "are created at once."
+        )
+    )
     force_setting_values: bool = SettingsField(
         True, title="Force resolution and duration values from Task")
     rename_comp_to_product_name: bool = SettingsField(
