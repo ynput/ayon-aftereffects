@@ -55,6 +55,7 @@ DEFAULT_AFTEREFFECTS_SETTING = {
     "create": {
         "RenderCreator": {
             "mark_for_review": True,
+            "use_composition_name": False,
             "default_variants": ["Main"],
             "force_setting_values": True,
             "rename_comp_to_product_name": True,
