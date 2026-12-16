@@ -24,9 +24,7 @@ class CreateRenderPlugin(BaseSettingsModel):
         title="Use composition name in product",
         description=(
             "Default state of the 'Use composition name in product' option "
-            "in the Publisher. Artists can still change it before creating. "
-            "The composition name is always added when several compositions "
-            "are created at once."
+            "in the Publisher."
         )
     )
     force_setting_values: bool = SettingsField(
