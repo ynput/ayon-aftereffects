@@ -1,3 +1,4 @@
+from ayon_core.lib import MaterialSymbolsIcon
 from ayon_core.pipeline import (
     AutoCreator,
     CreatedInstance
@@ -10,6 +11,7 @@ class AEWorkfileCreator(AutoCreator):
     identifier = "workfile"
     product_base_type = "workfile"
     product_type = product_base_type
+    icon = MaterialSymbolsIcon("home_repair_service")
 
     default_variant = "Main"
 
@@ -31,8 +33,11 @@ class AEWorkfileCreator(AutoCreator):
                 self._add_instance_to_context(instance)
 
     def update_instances(self, update_list):
-        # nothing to change on workfiles
-        pass
+        for created_inst, _changes in update_list:
+            api.get_stub().imprint(
+                created_inst.get("instance_id"),
+                created_inst.data_to_store()
+            )
 
     def create(self, options=None):
         existing_instance = None
