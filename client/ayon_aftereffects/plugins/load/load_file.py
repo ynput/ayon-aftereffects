@@ -1,5 +1,3 @@
-import re
-
 from ayon_aftereffects import api
 import ayon_api
 
@@ -22,14 +20,15 @@ class FileLoader(api.AfterEffectsLoader):
     }
     product_types = product_base_types
     representations = {"*"}
+    loaded_items_filter = {
+        "comps": False,
+        "footages": True,
+        "folders": False,
+    }
 
     def load(self, context, name=None, namespace=None, options=None):
         stub = self.get_stub()
-        loaded_item_name = f"{context['folder']['name']}_{name}"
-        footages = stub.get_items(comps=False, footages=True, folders=False)
-        loaded_item_name = self._get_unique_loaded_item_name(
-            stub, footages, loaded_item_name
-        )
+        loaded_item_name = self._get_loaded_item_name(stub, context)
 
         import_options = {}
 
@@ -76,24 +75,12 @@ class FileLoader(api.AfterEffectsLoader):
         stub = self.get_stub()
         item = container.pop("layer")
 
-        folder_name = context["folder"]["name"]
         product_name = context["product"]["name"]
         repre_entity = context["representation"]
 
-        namespace_from_container = re.sub(
-            r"_\d+$", "", container["namespace"]
+        loaded_item_name = self._get_loaded_item_name(
+            stub, context, container["namespace"]
         )
-
-        loaded_item_name = f"{folder_name}_{product_name}"
-        if namespace_from_container != loaded_item_name:
-            footages = stub.get_items(
-                comps=False, footages=True, folders=False
-            )
-            loaded_item_name = self._get_unique_loaded_item_name(
-                stub, footages, loaded_item_name
-            )
-        else:  # switching version - keep same name
-            loaded_item_name = container["namespace"]
         path = self.filepath_from_context(context)
 
         stub.replace_item(item.id, path, stub.LOADED_ICON + loaded_item_name)

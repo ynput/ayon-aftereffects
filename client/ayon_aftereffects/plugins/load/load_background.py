@@ -1,5 +1,3 @@
-import re
-
 from ayon_core.pipeline import get_representation_path
 
 from ayon_aftereffects import api
@@ -24,11 +22,7 @@ class BackgroundLoader(api.AfterEffectsLoader):
 
     def load(self, context, name=None, namespace=None, data=None):
         stub = self.get_stub()
-        loaded_item_name = f"{context['folder']['name']}_{name}"
-        comps = stub.get_items(comps=True)
-        loaded_item_name = self._get_unique_loaded_item_name(
-            stub, comps, loaded_item_name
-        )
+        loaded_item_name = self._get_loaded_item_name(stub, context)
 
         path = self.filepath_from_context(context)
         layers = get_background_layers(path)
@@ -58,26 +52,14 @@ class BackgroundLoader(api.AfterEffectsLoader):
 
     def update(self, container, context):
         stub = self.get_stub()
-        folder_name = context["folder"]["name"]
         product_name = context["product"]["name"]
         repre_entity = context["representation"]
 
         _ = container.pop("layer")
 
-        # without iterator number (_001, 002...)
-        namespace_from_container = re.sub(
-            r"_\d+$", "", container["namespace"]
+        loaded_item_name = self._get_loaded_item_name(
+            stub, context, container["namespace"]
         )
-
-        loaded_item_name = f"{folder_name}_{product_name}"
-        # switching assets
-        if namespace_from_container != loaded_item_name:
-            comps = stub.get_items(comps=True)
-            loaded_item_name = self._get_unique_loaded_item_name(
-                stub, comps, loaded_item_name
-            )
-        else:  # switching version - keep same name
-            loaded_item_name = container["namespace"]
 
         path = get_representation_path(repre_entity)
 

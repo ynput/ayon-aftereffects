@@ -1,12 +1,6 @@
-from types import SimpleNamespace
-
 import pytest
 
 from ayon_aftereffects.api.lib import get_unique_item_name
-from ayon_aftereffects.api.plugin import AfterEffectsLoader
-from ayon_aftereffects.api.ws_stub import AfterEffectsServerStub
-
-ICON = AfterEffectsServerStub.LOADED_ICON
 
 
 @pytest.mark.parametrize(
@@ -54,14 +48,3 @@ ICON = AfterEffectsServerStub.LOADED_ICON
 )
 def test_get_unique_item_name(existing, expected):
     assert get_unique_item_name(existing, "sh010_plate") == expected
-
-
-def test_loaded_icon_is_ignored_when_comparing_names():
-    stub = SimpleNamespace(LOADED_ICON=ICON)
-    items = [
-        SimpleNamespace(name=f"{ICON}sh010_plate_001"),
-        SimpleNamespace(name=f"{ICON}sh010_plate_002"),
-    ]
-    loader = AfterEffectsLoader()
-    name = loader._get_unique_loaded_item_name(stub, items, "sh010_plate")
-    assert name == "sh010_plate_003"

@@ -3,46 +3,9 @@
 from types import SimpleNamespace
 
 import pytest
+from fakes import ICON, FakeStub, make_context
 
-from ayon_aftereffects.api.ws_stub import AfterEffectsServerStub
 from ayon_aftereffects.plugins.load import load_background, load_file
-
-ICON = AfterEffectsServerStub.LOADED_ICON
-
-
-class FakeStub:
-    """Records the name each loader writes back to After Effects."""
-
-    LOADED_ICON = ICON
-
-    def __init__(self, item_names):
-        self.items = [
-            SimpleNamespace(id=index, name=f"{ICON}{name}")
-            for index, name in enumerate(item_names)
-        ]
-        self.written_name = None
-
-    def get_items(self, comps, folders=False, footages=False):
-        return self.items
-
-    def replace_item(self, item_id, path, item_name):
-        self.written_name = item_name
-
-    def reload_background(self, comp_id, item_name, layers):
-        self.written_name = item_name
-        return SimpleNamespace(id=comp_id, members=[comp_id])
-
-    def imprint(self, item_id, data, all_items=None, items_meta=None):
-        pass
-
-
-def make_context(folder_name, product_name):
-    return {
-        "project": {"name": "test"},
-        "folder": {"name": folder_name},
-        "product": {"name": product_name},
-        "representation": {"id": "repre-id"},
-    }
 
 
 def update_file_loader(monkeypatch, stub, namespace, context):
@@ -113,6 +76,6 @@ def update_background_loader(monkeypatch, stub, namespace, context):
 def test_update_name(
     monkeypatch, update, namespace, folder, product, existing, expected
 ):
-    stub = FakeStub(existing)
+    stub = FakeStub(footages=existing, comps=existing)
     update(monkeypatch, stub, namespace, make_context(folder, product))
     assert stub.written_name == f"{ICON}{expected}"
