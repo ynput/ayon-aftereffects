@@ -66,7 +66,7 @@ class BackgroundLoader(api.AfterEffectsLoader):
 
         # without iterator number (_001, 002...)
         namespace_from_container = re.sub(
-            r"_\d{3}$", "", container["namespace"]
+            r"_\d+$", "", container["namespace"]
         )
 
         loaded_item_name = f"{folder_name}_{product_name}"

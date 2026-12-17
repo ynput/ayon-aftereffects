@@ -81,7 +81,7 @@ class FileLoader(api.AfterEffectsLoader):
         repre_entity = context["representation"]
 
         namespace_from_container = re.sub(
-            r"_\d{3}$", "", container["namespace"]
+            r"_\d+$", "", container["namespace"]
         )
 
         loaded_item_name = f"{folder_name}_{product_name}"
