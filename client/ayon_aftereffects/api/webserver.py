@@ -14,6 +14,7 @@ import time
 import threading
 import asyncio
 import socket
+import concurrent.futures
 
 from aiohttp import web
 
@@ -134,7 +135,12 @@ class WebServerTool:
         Raises:
             ConnectionResetError, ConnectionError, OSError: After all retries
                 failed.
+            TimeoutError: After Effects did not answer in time, e.g. because
+                a modal dialog blocks scripting.
         """
+        timeout = None
+        if method_name not in self._CALL_NO_TIMEOUT_METHODS:
+            timeout = self._CALL_TIMEOUT
         last_exception = None
         for attempt in range(self._CALL_MAX_RETRIES):
             try:
@@ -150,7 +156,14 @@ class WebServerTool:
                         coro=client.call(method_name, **kwargs),
                         loop=self.webserver_thread.loop,
                     )
-                    return future.result()
+                    return future.result(timeout=timeout)
+            except concurrent.futures.TimeoutError:
+                future.cancel()
+                raise TimeoutError(
+                    f"After Effects did not answer '{method_name}' within"
+                    f" {timeout:.0f} seconds. Check After Effects for an open"
+                    " dialog, close it and try again."
+                ) from None
             except (ConnectionResetError, ConnectionError, OSError) as e:
                 last_exception = e
                 if attempt >= self._CALL_MAX_RETRIES - 1:
@@ -200,6 +213,20 @@ class WebServerTool:
     # Retry policy for WebSocket calls (internal; CEP reconnect is ~5s)
     _CALL_MAX_RETRIES = 3
     _CALL_RETRY_DELAY = 6.0
+    # Seconds to wait for an answer. A modal dialog in After Effects blocks
+    # scripting and the call would otherwise wait forever.
+    _CALL_TIMEOUT = 120.0
+    # Calls that can legitimately take longer (renders, big files, scripts).
+    _CALL_NO_TIMEOUT_METHODS = {
+        "AfterEffects.render",
+        "AfterEffects.open",
+        "AfterEffects.save",
+        "AfterEffects.close",
+        "AfterEffects.import_file",
+        "AfterEffects.import_background",
+        "AfterEffects.reload_background",
+        "AfterEffects.run_jsx_file",
+    }
 
     def _wait_for_healthy_client(self, timeout: float):
         """Poll for a WebSocket client whose transport is not closed.
