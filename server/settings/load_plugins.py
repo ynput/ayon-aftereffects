@@ -8,11 +8,7 @@ class LoaderPluginModel(BaseSettingsModel):
         DEFAULT_LOADED_ITEM_NAME_TEMPLATE,
         title="Loaded item name",
         description=(
-            "Name of the loaded item in the Project panel. AYON adds the "
-            "loaded icon before it and a number after it, for example "
-            "'_001', so the name stays unique. Available keys: "
-            "{project[name]}, {folder[name]}, {folder[type]}, "
-            "{product[name]}, {product[type]}, {representation[name]}. "
+            "Name of the loaded item in the Project panel."
             "If the value is empty, the default is used."
         ),
         placeholder=DEFAULT_LOADED_ITEM_NAME_TEMPLATE,
