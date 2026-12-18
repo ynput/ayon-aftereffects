@@ -8,7 +8,7 @@ class LoaderPluginModel(BaseSettingsModel):
         DEFAULT_LOADED_ITEM_NAME_TEMPLATE,
         title="Loaded item name",
         description=(
-            "Name of the loaded item in the Project panel."
+            "Name of the loaded item in the Project panel. "
             "If the value is empty, the default is used."
         ),
         placeholder=DEFAULT_LOADED_ITEM_NAME_TEMPLATE,

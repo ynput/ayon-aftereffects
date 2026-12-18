@@ -29,6 +29,11 @@ def make_loader(monkeypatch, template, loader_cls=FileLoader):
             "demo_Shot_plate_exr_001",
             id="every_other_key",
         ),
+        pytest.param(
+            "{product[name]}_{version[name]}",
+            "plateMain_v003_001",
+            id="version_name",
+        ),
     ],
 )
 def test_new_item_name(monkeypatch, template, expected):
