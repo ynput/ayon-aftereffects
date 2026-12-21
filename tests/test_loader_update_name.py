@@ -84,22 +84,22 @@ def test_update_name(
     "update", [update_file_loader, update_background_loader]
 )
 @pytest.mark.parametrize(
-    ("version_name", "existing", "expected"),
+    ("version", "existing", "expected"),
     [
         pytest.param(
-            "v004",
+            4,
             ["sh010_plateMain_v003_001"],
             "sh010_plateMain_v004_001",
             id="version_change_renames_item",
         ),
         pytest.param(
-            "v004",
+            4,
             ["sh010_plateMain_v003_001", "sh010_plateMain_v004_001"],
             "sh010_plateMain_v004_002",
             id="version_already_loaded_gets_next_number",
         ),
         pytest.param(
-            "v003",
+            3,
             ["sh010_plateMain_v003_001"],
             "sh010_plateMain_v003_001",
             id="same_version_keeps_name",
@@ -107,7 +107,7 @@ def test_update_name(
     ],
 )
 def test_update_name_with_version_in_template(
-    monkeypatch, update, version_name, existing, expected
+    monkeypatch, update, version, existing, expected
 ):
     for loader_cls in (
         load_file.FileLoader,
@@ -119,6 +119,6 @@ def test_update_name_with_version_in_template(
             "{folder[name]}_{product[name]}_{version[name]}",
         )
     stub = FakeStub(footages=existing, comps=existing)
-    context = make_context(version_name=version_name)
+    context = make_context(version=version)
     update(monkeypatch, stub, "sh010_plateMain_v003_001", context)
     assert stub.written_name == f"{ICON}{expected}"

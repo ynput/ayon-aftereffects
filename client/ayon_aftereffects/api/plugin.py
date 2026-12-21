@@ -79,7 +79,6 @@ class AfterEffectsLoader(LoaderPlugin):
                 "name": product["name"],
                 "type": product.get("productType"),
             },
-            "version": {"name": context["version"]["name"]},
             "representation": {"name": context["representation"].get("name")},
         }
 
