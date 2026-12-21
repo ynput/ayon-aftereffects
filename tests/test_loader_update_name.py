@@ -21,16 +21,15 @@ def update_file_loader(monkeypatch, stub, namespace, context):
 def update_background_loader(monkeypatch, stub, namespace, context):
     loader_cls = load_background.BackgroundLoader
     monkeypatch.setattr(loader_cls, "get_stub", staticmethod(lambda: stub))
-    monkeypatch.setattr(
-        load_background, "get_representation_path", lambda _: "/bg.json"
-    )
     monkeypatch.setattr(load_background, "get_background_layers", lambda _: [])
+    loader = loader_cls()
+    monkeypatch.setattr(loader, "filepath_from_context", lambda _: "/bg.json")
     container = {
         "layer": SimpleNamespace(id=0),
         "namespace": namespace,
         "members": [0, 0],
     }
-    loader_cls().update(container, context)
+    loader.update(container, context)
 
 
 @pytest.mark.parametrize(

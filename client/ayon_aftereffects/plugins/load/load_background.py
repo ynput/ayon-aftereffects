@@ -1,5 +1,3 @@
-from ayon_core.pipeline import get_representation_path
-
 from ayon_aftereffects import api
 from ayon_aftereffects.api.lib import get_background_layers
 
@@ -61,7 +59,7 @@ class BackgroundLoader(api.AfterEffectsLoader):
             stub, context, container["namespace"]
         )
 
-        path = get_representation_path(repre_entity)
+        path = self.filepath_from_context(context)
 
         layers = get_background_layers(path)
         loaded_item = stub.reload_background(
