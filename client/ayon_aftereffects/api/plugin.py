@@ -2,16 +2,16 @@ import re
 
 from ayon_core.lib import StringTemplate, TemplateUnsolved
 from ayon_core.pipeline import LoaderPlugin
+from ayon_core.pipeline.load import LoadError
 
 from .launch_logic import get_stub
 from ayon_aftereffects.api.lib import get_unique_item_name
 
-DEFAULT_LOADED_ITEM_NAME_TEMPLATE = "{folder[name]}_{product[name]}"
-
 
 class AfterEffectsLoader(LoaderPlugin):
     # Set from 'aftereffects/load/<plugin>/loaded_item_name_template'.
-    loaded_item_name_template = DEFAULT_LOADED_ITEM_NAME_TEMPLATE
+    loaded_item_name_template = "{folder[name]}_{product[name]}"
+    settings_category = "aftereffects"
     # 'stub.get_items' arguments that list the items a new name must not
     # repeat.
     loaded_items_filter = {"comps": True}
@@ -52,7 +52,7 @@ class AfterEffectsLoader(LoaderPlugin):
             str: Name for the item.
 
         Raises:
-            ValueError: The template uses a key that 'context' cannot fill.
+            LoadError: The template uses a key that 'context' cannot fill.
         """
         base_name = self._format_loaded_item_name(context)
         if current_name and re.sub(r"_\d+$", "", current_name) == base_name:
@@ -80,13 +80,11 @@ class AfterEffectsLoader(LoaderPlugin):
             "version": {"name": context["version"]["name"]},
             "representation": {"name": context["representation"].get("name")},
         }
-        template = (
-            self.loaded_item_name_template or DEFAULT_LOADED_ITEM_NAME_TEMPLATE
-        )
+        template = self.loaded_item_name_template
         try:
             return str(StringTemplate.format_strict_template(template, data))
         except TemplateUnsolved as exc:
-            raise ValueError(
+            raise LoadError(
                 "Setting 'aftereffects/load/"
                 f"{self.__class__.__name__}/loaded_item_name_template' "
                 f"cannot be filled: {exc}"
