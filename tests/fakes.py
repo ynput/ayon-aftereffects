@@ -47,17 +47,10 @@ class FakeStub:
         pass
 
 
-def make_context(
-    folder_name="sh010", product_name="plateMain", version_name="v003"
-):
+def make_context(folder_name="sh010", product_name="plateMain"):
     return {
         "project": {"name": "demo"},
-        "folder": {
-            "name": folder_name,
-            "folderType": "Shot",
-            "path": f"/shots/{folder_name}",
-        },
+        "folder": {"name": folder_name, "folderType": "Shot"},
         "product": {"name": product_name, "productType": "plate"},
-        "version": {"name": version_name},
         "representation": {"id": "repre-id", "name": "exr"},
     }
