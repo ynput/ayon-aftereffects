@@ -78,3 +78,47 @@ def test_update_name(
     stub = FakeStub(footages=existing, comps=existing)
     update(monkeypatch, stub, namespace, make_context(folder, product))
     assert stub.written_name == f"{ICON}{expected}"
+
+
+@pytest.mark.parametrize(
+    "update", [update_file_loader, update_background_loader]
+)
+@pytest.mark.parametrize(
+    ("version", "existing", "expected"),
+    [
+        pytest.param(
+            4,
+            ["sh010_plateMain_v003_001"],
+            "sh010_plateMain_v004_001",
+            id="version_change_renames_item",
+        ),
+        pytest.param(
+            4,
+            ["sh010_plateMain_v003_001", "sh010_plateMain_v004_001"],
+            "sh010_plateMain_v004_002",
+            id="version_already_loaded_gets_next_number",
+        ),
+        pytest.param(
+            3,
+            ["sh010_plateMain_v003_001"],
+            "sh010_plateMain_v003_001",
+            id="same_version_keeps_name",
+        ),
+    ],
+)
+def test_update_name_with_version_in_template(
+    monkeypatch, update, version, existing, expected
+):
+    for loader_cls in (
+        load_file.FileLoader,
+        load_background.BackgroundLoader,
+    ):
+        monkeypatch.setattr(
+            loader_cls,
+            "loaded_item_name_template",
+            "{folder[name]}_{product[name]}_{version[name]}",
+        )
+    stub = FakeStub(footages=existing, comps=existing)
+    context = make_context(version=version)
+    update(monkeypatch, stub, "sh010_plateMain_v003_001", context)
+    assert stub.written_name == f"{ICON}{expected}"
