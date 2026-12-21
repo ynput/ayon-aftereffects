@@ -1,6 +1,5 @@
 from __future__ import annotations
 import os
-import re
 import json
 import contextlib
 import pyblish.api
@@ -61,28 +60,27 @@ def get_extension_manifest_path():
 
 
 def get_unique_item_name(items, name):
-    """Creates unique name for 'item'.
+    """Return 'name' with the next free number as a suffix.
 
-    Gets all item names (compositions|containers) and if 'name' is
-    present in them, increases suffix by 1 (eg. creates unique item name
-      - for Loader)
+    Looks at the existing names of the form '<name>_<number>' and returns
+    one more than the highest number. So a deleted or renamed item never
+    makes the new name repeat an existing one. Names with a suffix that is
+    not a number, such as '<name>_old', are ignored.
 
     Args:
-        items (list): of strings, names only
-        name (string):  checked value
+        items (Iterable[str]): Names of the existing items.
+        name (str): Base name, without the number suffix.
 
     Returns:
-        (string): name_00X (without version)
+        str: '<name>_<NNN>', for example 'sh010_plateMain_003'.
     """
-    names = {}
-    index_regex = re.compile(r"_\d{3}$")
+    highest = 0
     for item in items:
-        item_name = index_regex.sub("", item)
-        names.setdefault(item_name, 0)
-        names[item_name] += 1
-    occurrences = names.get(name, 0)
+        base, _, number = item.rpartition("_")
+        if base == name and number.isdecimal():
+            highest = max(highest, int(number))
 
-    return "{}_{:0>3d}".format(name, occurrences + 1)
+    return f"{name}_{highest + 1:03d}"
 
 
 def get_background_layers(file_url):
