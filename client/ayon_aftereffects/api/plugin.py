@@ -1,8 +1,7 @@
 import re
-
-from ayon_core.lib import StringTemplate, TemplateUnsolved
+import copy
+from ayon_core.lib import StringTemplate
 from ayon_core.pipeline import LoaderPlugin
-from ayon_core.pipeline.load import LoadError
 
 from .launch_logic import get_stub
 from ayon_aftereffects.api.lib import get_unique_item_name
@@ -65,8 +64,11 @@ class AfterEffectsLoader(LoaderPlugin):
         return get_unique_item_name(existing_names, base_name)
 
     def _format_loaded_item_name(self, context):
+        folder = context["folder"]
+        product = context["product"]
+
         data = copy.deepcopy(context)
-        data_to_update = {
+        data_to_updated = {
             "project": {"name": context["project"]["name"]},
             "folder": {
                 "name": folder["name"],
@@ -78,5 +80,17 @@ class AfterEffectsLoader(LoaderPlugin):
             },
             "representation": {"name": context["representation"].get("name")},
         }
-        data.update(data_to_update)
-        return StringTemplate(self.loaded_item_name_template).format_strict(data)
+
+        version = data["version"]["version"]
+
+        # if user set {version[version]},
+        # the copied data from data["version"]["version"] convert
+        # to set the version of the exclusive version folder
+        if version < 0:
+            data["version"]["version"] = "hero"
+        else:
+            data["version"]["version"] = f"v{version:03d}"
+
+        data.update(data_to_updated)
+        return StringTemplate(
+            self.loaded_item_name_template).format_strict(data)
