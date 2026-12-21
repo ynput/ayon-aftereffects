@@ -47,11 +47,14 @@ class FakeStub:
         pass
 
 
-def make_context(folder_name="sh010", product_name="plateMain"):
+def make_context(folder_name="sh010", product_name="plateMain", version=3):
+    # The server names a version 'v003', or 'HERO' when its number is
+    # negative ('version_name' in ayon-backend).
+    version_name = "HERO" if version < 0 else f"v{version:03d}"
     return {
         "project": {"name": "demo"},
         "folder": {"name": folder_name, "folderType": "Shot"},
         "product": {"name": product_name, "productType": "plate"},
-        "version": {"name": "v003", "version": 3},
+        "version": {"name": version_name, "version": version},
         "representation": {"id": "repre-id", "name": "exr"},
     }
