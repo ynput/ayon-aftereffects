@@ -52,5 +52,6 @@ def make_context(folder_name="sh010", product_name="plateMain"):
         "project": {"name": "demo"},
         "folder": {"name": folder_name, "folderType": "Shot"},
         "product": {"name": product_name, "productType": "plate"},
+        "version": {"name": "v003", "version": 3},
         "representation": {"id": "repre-id", "name": "exr"},
     }
