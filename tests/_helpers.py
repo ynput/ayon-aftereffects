@@ -20,20 +20,22 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 #: Presets shared by the Output Module tests.
 MP4 = {
-    "label": "H.264 MP4",
     "format": "H.264",
-    "codec": "",
     "name_pattern": "{product_name}",
-    "sequence": False,
-    "padding": 5,
+    "frame_sequence": "single_file",
+    "sequence": {
+        "frame_token_pattern": "_[#####]",
+        "padding": 5,
+    },
 }
 EXR = {
-    "label": "OpenEXR Sequence",
     "format": "OpenEXR",
-    "codec": "",
-    "name_pattern": "{product_name}_[#####]",
-    "sequence": True,
-    "padding": 5,
+    "name_pattern": "{product_name}",
+    "frame_sequence": "sequence",
+    "sequence": {
+        "frame_token_pattern": "_[#####]",
+        "padding": 5,
+    },
 }
 PRESETS = [MP4, EXR]
 

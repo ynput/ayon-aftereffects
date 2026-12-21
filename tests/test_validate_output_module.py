@@ -1,8 +1,7 @@
-"""Tests for the Output Module profile flow.
+"""Tests for the Output Module validator profile flow.
 
-`RenderCreator` stores the Create Render 'Output Module profiles' in the
-instance transient data and `ValidateOutputModule` validates against the
-profile matching the instance context.
+`ValidateOutputModule` resolves its own 'Output Module profiles' against
+the instance `folderEntity` and `taskEntity` at publish time.
 
 AYON, pyblish and After Effects are not available here, so the plugins are
 loaded by path with small stand-in modules. The settings models need
@@ -180,10 +179,10 @@ _install_stand_ins()
 validate_mod = _load_plugin(
     "validate_output_module", "publish", "validate_output_module.py"
 )
-create_mod = _load_plugin("create_render", "create", "create_render.py")
+# Load RenderCreator to confirm it still imports cleanly without profile code
+_load_plugin("create_render", "create", "create_render.py")
 ValidateOutputModule = validate_mod.ValidateOutputModule
 ValidateOutputModule.log = _Log()
-RenderCreator = create_mod.RenderCreator
 
 COMP_PROFILE = {
     "name": "Comp EXR",
@@ -204,15 +203,16 @@ class _Instance:
         self.data = data
 
 
-def _instance(profile, with_transient=True):
+def _instance(folder_type="Shot", task_type="Compositing"):
     data = {
         "productName": "renderMain",
         "comp_id": 1,
         "comp_name": "renderMain",
         "render_queue_file_paths": ["renderMain_[#####].exr"],
+        "folderEntity": {"folderType": folder_type},
     }
-    if with_transient:
-        data["transientData"] = {"output_module_profile": profile}
+    if task_type is not None:
+        data["taskEntity"] = {"taskType": task_type}
     return _Instance(data)
 
 
@@ -222,213 +222,109 @@ def _module(file_name, fmt="OpenEXR"):
 
 # --- ValidateOutputModule ---------------------------------------------------
 
-def test_no_transient_data_skips_validation():
-    instance = _instance(None, with_transient=False)
-    assert ValidateOutputModule._get_presets(instance) == []
-
-
-def test_no_matching_profile_skips_validation():
+def test_no_profiles_skips_validation():
+    ValidateOutputModule.output_module_profiles = []
     STUB.modules = [_module("wrong.mov", "QuickTime")]
-    # The creator stores an empty dict when no profile matches
-    instance = _instance({})
+    instance = _instance()
     assert ValidateOutputModule._get_presets(instance) == []
     ValidateOutputModule().process(instance)
 
 
-def test_profile_output_is_the_expected_preset():
-    presets = ValidateOutputModule._get_presets(_instance(COMP_PROFILE))
+def test_no_matching_profile_skips_validation():
+    ValidateOutputModule.output_module_profiles = [COMP_PROFILE]
+    STUB.modules = [_module("wrong.mov", "QuickTime")]
+    instance = _instance(task_type="Animation")
+    assert ValidateOutputModule._get_presets(instance) == []
+    ValidateOutputModule().process(instance)
+
+
+def test_most_specific_profile_wins():
+    ValidateOutputModule.output_module_profiles = [
+        DEFAULT_PROFILE,
+        COMP_PROFILE,
+    ]
+    presets = ValidateOutputModule._get_presets(
+        _instance(task_type="Compositing")
+    )
     assert [p["format"] for p in presets] == ["OpenEXR"]
 
 
-def test_empty_output_label_falls_back_to_profile_name():
-    profile = dict(COMP_PROFILE, output=dict(EXR, label=""))
-    presets = ValidateOutputModule._get_presets(_instance(profile))
-    assert presets[0]["label"] == "Comp EXR"
+def test_generic_profile_used_for_other_tasks():
+    ValidateOutputModule.output_module_profiles = [
+        DEFAULT_PROFILE,
+        COMP_PROFILE,
+    ]
+    presets = ValidateOutputModule._get_presets(
+        _instance(task_type="Animation")
+    )
+    assert [p["format"] for p in presets] == ["H.264"]
+
+
+def test_without_task_entity_uses_generic_profile():
+    ValidateOutputModule.output_module_profiles = [
+        DEFAULT_PROFILE,
+        COMP_PROFILE,
+    ]
+    presets = ValidateOutputModule._get_presets(_instance(task_type=None))
+    assert [p["format"] for p in presets] == ["H.264"]
+
+
+def test_get_presets_returns_deep_copy():
+    ValidateOutputModule.output_module_profiles = [COMP_PROFILE]
+    presets = ValidateOutputModule._get_presets(_instance())
+    presets[0]["sequence"]["padding"] = 99
+    assert COMP_PROFILE["output"]["sequence"]["padding"] == 5
 
 
 def test_matching_output_module_passes():
+    ValidateOutputModule.output_module_profiles = [COMP_PROFILE]
     STUB.modules = [_module("renderMain_[#####].exr")]
-    ValidateOutputModule().process(_instance(COMP_PROFILE))
+    ValidateOutputModule().process(_instance())
 
 
-def test_wrong_format_fails_with_profile_label():
+def test_wrong_format_fails():
+    ValidateOutputModule.output_module_profiles = [COMP_PROFILE]
     STUB.modules = [_module("renderMain.mov", "QuickTime")]
     try:
-        ValidateOutputModule().process(_instance(COMP_PROFILE))
+        ValidateOutputModule().process(_instance())
     except _PublishXmlValidationError as exc:
         assert exc.key == "not_allowed", exc.key
-        assert "openexr sequence" in exc.formatting_data["allowed"].lower()
+        assert "openexr" in exc.formatting_data["allowed"].lower()
     else:
         raise AssertionError("Wrong format was not reported")
 
 
 def test_wrong_name_fails():
+    ValidateOutputModule.output_module_profiles = [COMP_PROFILE]
     STUB.modules = [_module("comp_v001_[#####].exr")]
     try:
-        ValidateOutputModule().process(_instance(COMP_PROFILE))
+        ValidateOutputModule().process(_instance())
     except _PublishXmlValidationError as exc:
         assert exc.key == "name", exc.key
     else:
         raise AssertionError("Wrong name was not reported")
 
 
-def test_repair_uses_transient_profile():
+def test_repair_uses_matching_profile():
+    ValidateOutputModule.output_module_profiles = [COMP_PROFILE]
     STUB.modules = [_module("comp_v001_[#####].exr")]
     STUB.writes = []
-    ValidateOutputModule.repair(_instance(COMP_PROFILE))
+    ValidateOutputModule.repair(_instance())
     assert STUB.writes == [(1, 1, "renderMain_[#####].exr")], STUB.writes
 
 
-def test_repair_without_profile_writes_nothing():
+def test_repair_without_match_writes_nothing():
+    ValidateOutputModule.output_module_profiles = [COMP_PROFILE]
     STUB.modules = [_module("comp_v001_[#####].exr")]
     STUB.writes = []
-    ValidateOutputModule.repair(_instance(None, with_transient=False))
+    ValidateOutputModule.repair(_instance(task_type="Animation"))
     assert STUB.writes == []
 
 
-def test_validator_has_no_preset_settings():
+def test_validator_has_output_module_profiles_attr():
+    assert hasattr(ValidateOutputModule, "output_module_profiles")
     assert not hasattr(ValidateOutputModule, "presets")
     assert not hasattr(ValidateOutputModule, "check_format")
-
-
-# --- RenderCreator ----------------------------------------------------------
-
-class _CreateContext:
-    """Folder '/shot' is a Shot with tasks 'comp' and 'anim'."""
-
-    TASK_TYPES = {"comp": "Compositing", "anim": "Animation"}
-
-    def get_folder_entity(self, folder_path):
-        return {"path": folder_path, "folderType": "Shot"}
-
-    def get_task_entity(self, folder_path, task_name):
-        return {"name": task_name, "taskType": self.TASK_TYPES[task_name]}
-
-
-class _Changes:
-    def __init__(self, *keys):
-        self.changed_keys = set(keys)
-
-    def get(self, key):
-        return None
-
-
-def _creator(profiles):
-    creator = RenderCreator.__new__(RenderCreator)
-    creator.output_module_profiles = profiles
-    creator.create_context = _CreateContext()
-    creator.log = _Log()
-    creator.rename_comp_to_product_name = False
-    creator.added = []
-    creator._add_instance_to_context = creator.added.append
-    return creator
-
-
-def _profile_of(instance):
-    return instance.transient_data["output_module_profile"]
-
-
-def test_creator_stores_most_specific_profile():
-    creator = _creator([DEFAULT_PROFILE, COMP_PROFILE])
-    creator._add_new_instance(
-        "renderMain", {"folderPath": "/shot", "task": "comp"}
-    )
-    assert _profile_of(creator.added[0]) == COMP_PROFILE
-
-
-def test_creator_stores_generic_profile_for_other_tasks():
-    creator = _creator([DEFAULT_PROFILE, COMP_PROFILE])
-    creator._add_new_instance(
-        "renderMain", {"folderPath": "/shot", "task": "anim"}
-    )
-    assert _profile_of(creator.added[0]) == DEFAULT_PROFILE
-
-
-def test_creator_without_task_uses_generic_profile():
-    creator = _creator([DEFAULT_PROFILE, COMP_PROFILE])
-    creator._add_new_instance("renderMain", {"folderPath": "/shot"})
-    assert _profile_of(creator.added[0]) == DEFAULT_PROFILE
-
-
-def test_creator_stores_empty_profile_without_match():
-    creator = _creator([COMP_PROFILE])
-    creator._add_new_instance(
-        "renderMain", {"folderPath": "/shot", "task": "anim"}
-    )
-    assert _profile_of(creator.added[0]) == {}
-
-
-def test_creator_stores_empty_profile_without_profiles():
-    creator = _creator([])
-    creator._add_new_instance(
-        "renderMain", {"folderPath": "/shot", "task": "comp"}
-    )
-    assert _profile_of(creator.added[0]) == {}
-
-
-def test_creator_stores_a_copy():
-    creator = _creator([COMP_PROFILE])
-    creator._add_new_instance(
-        "renderMain", {"folderPath": "/shot", "task": "comp"}
-    )
-    _profile_of(creator.added[0])["output"]["label"] = "changed"
-    assert COMP_PROFILE["output"]["label"] == "OpenEXR Sequence"
-
-
-def _collect_instance(creator, instance_data):
-    """Create an instance from the stubbed create context."""
-    creator.identifier = "render"
-    creator.sync_with_render_queue = False
-    creator._handle_legacy = lambda data: data
-    create_mod.cache_and_get_instances = lambda _creator: [instance_data]
-    creator.collect_instances()
-    return creator.added[0]
-
-
-def test_creator_stores_profile_on_existing_instance():
-    creator = _creator([DEFAULT_PROFILE, COMP_PROFILE])
-    _collect_instance(creator, {
-        "creator_identifier": "render",
-        "members": [1],
-        "folderPath": "/shot",
-        "task": "comp",
-    })
-    assert _profile_of(creator.added[0]) == COMP_PROFILE
-
-
-def test_creator_collects_profile_for_current_task():
-    """The profile is resolved again on every collection."""
-    creator = _creator([DEFAULT_PROFILE, COMP_PROFILE])
-    _collect_instance(creator, {
-        "creator_identifier": "render",
-        "members": [1],
-        "folderPath": "/shot",
-        "task": "anim",
-    })
-    assert _profile_of(creator.added[0]) == DEFAULT_PROFILE
-
-
-def test_update_instances_keeps_profile():
-    """Updating an instance must not re-resolve the profile."""
-    creator = _creator([DEFAULT_PROFILE, COMP_PROFILE])
-    creator._add_new_instance(
-        "renderMain", {"folderPath": "/shot", "task": "comp"}
-    )
-    instance = creator.added[0]
-    instance.data["task"] = "anim"
-    creator.update_instances([(instance, _Changes("task"))])
-    assert _profile_of(instance) == COMP_PROFILE
-
-
-def test_creator_keeps_profile_on_unrelated_change():
-    creator = _creator([DEFAULT_PROFILE, COMP_PROFILE])
-    creator._add_new_instance(
-        "renderMain", {"folderPath": "/shot", "task": "comp"}
-    )
-    instance = creator.added[0]
-    instance.data["task"] = "anim"
-    creator.update_instances([(instance, _Changes("variant"))])
-    assert _profile_of(instance) == COMP_PROFILE
 
 
 # --- Settings ---------------------------------------------------------------
@@ -446,14 +342,34 @@ def _model_fields(file_name, class_name):
     raise AssertionError(f"{class_name} not found in {file_name}")
 
 
-def test_validator_settings_are_basic_toggles_only():
+def test_validator_settings_have_output_module_profiles():
     fields = _model_fields("publish_plugins.py", "ValidateOutputModuleModel")
-    assert fields == ["enabled", "optional", "active"], fields
+    assert fields == [
+        "enabled",
+        "optional",
+        "active",
+        "output_module_profiles",
+    ], fields
 
 
-def test_create_render_settings_have_output_module_profiles():
+def test_create_render_settings_have_no_output_module_profiles():
     fields = _model_fields("creator_plugins.py", "CreateRenderPlugin")
-    assert "output_module_profiles" in fields, fields
+    assert "output_module_profiles" not in fields, fields
+
+
+def test_output_preset_model_fields():
+    fields = _model_fields("output_module.py", "OutputPresetModel")
+    assert fields == [
+        "format",
+        "name_pattern",
+        "frame_sequence",
+        "sequence",
+    ], fields
+
+
+def test_frame_sequence_model_fields():
+    fields = _model_fields("output_module.py", "FrameSequenceModel")
+    assert fields == ["frame_token_pattern", "padding"], fields
 
 
 if __name__ == "__main__":

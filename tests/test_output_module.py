@@ -53,9 +53,16 @@ def test_percent_encoded_exr_sequence_is_valid():
     assert keys(problems) == [], keys(problems)
 
 
+def _seq(padding=5, frame_token_pattern="_[#####]"):
+    return {
+        "frame_token_pattern": frame_token_pattern,
+        "padding": padding,
+    }
+
+
 def test_later_matching_padding_is_valid_and_not_repaired():
     module = {"index": 1, "format": "OpenEXR", "file_name": EXR_URL}
-    presets = [dict(EXR, padding=4), EXR]
+    presets = [dict(EXR, sequence=_seq(padding=4)), EXR]
     assert keys(validate([module], presets=presets)) == []
     assert not plan([module], presets=presets)
 
@@ -65,15 +72,14 @@ def test_later_matching_candidate_checks_all_rules():
         "index": 1,
         "name": "First template",
         "format": "OpenEXR",
-        "codec": "Zip",
         "file_name": "my_shot_final_[#####].exr",
     }
     presets = [
-        dict(EXR, format="Other", codec="Other"),
+        dict(EXR, format="Other"),
         dict(EXR, extensions=["png"]),
-        dict(EXR, name_pattern="{product_name}_other_[#####]"),
-        dict(EXR, sequence=False),
-        dict(EXR, codec="Zip", name_pattern="{product_name}_final_[#####]"),
+        dict(EXR, name_pattern="{product_name}_other"),
+        dict(EXR, frame_sequence="single_file"),
+        dict(EXR, name_pattern="{product_name}_final"),
     ]
     assert keys(validate([module], presets=presets)) == []
     assert not plan([module], presets=presets)
@@ -81,30 +87,29 @@ def test_later_matching_candidate_checks_all_rules():
 
 def test_later_extension_fallback_candidate_is_valid():
     module = {"index": 1, "file_name": EXR_URL}
-    assert keys(validate([module], presets=[dict(EXR, padding=4), EXR])) == []
+    presets = [dict(EXR, sequence=_seq(padding=4)), EXR]
+    assert keys(validate([module], presets=presets)) == []
 
 
 def test_later_matching_candidate_is_valid():
     module = {"index": 1, "name": "Shared template", "file_name": EXR_URL}
     presets = [
-        dict(EXR, padding=4),
+        dict(EXR, sequence=_seq(padding=4)),
         dict(EXR),
     ]
     assert keys(validate([module], presets=presets)) == []
     assert not plan([module], presets=presets)
 
 
-def test_nonmatching_format_and_codec_are_not_alternatives():
+def test_nonmatching_format_is_not_an_alternative():
     module = {
         "index": 1,
         "format": "OpenEXR",
-        "codec": "Zip",
         "file_name": EXR_URL,
     }
     presets = [
-        dict(EXR, padding=4, codec="Zip"),
-        dict(EXR, format="Other", codec="Zip"),
-        dict(EXR, codec="Other"),
+        dict(EXR, sequence=_seq(padding=4)),
+        dict(EXR, format="Other"),
     ]
     assert keys(validate([module], presets=presets)) == ["padding"]
 
@@ -112,7 +117,7 @@ def test_nonmatching_format_and_codec_are_not_alternatives():
 def test_candidates_cannot_combine_partial_matches():
     module = {"index": 1, "format": "OpenEXR", "file_name": EXR_URL}
     presets = [
-        dict(EXR, padding=4),
+        dict(EXR, sequence=_seq(padding=4)),
         dict(EXR, extensions=["png"]),
     ]
     assert keys(validate([module], presets=presets)) == ["padding"]
@@ -414,9 +419,9 @@ def test_unknown_format_keeps_the_current_name():
     assert written(repair_plan) == [(1, "my_shot.mp4")], written(
         repair_plan
     )
-    assert any("format or codec" in note for note in repair_plan.notes), (
-        repair_plan.notes
-    )
+    assert any(
+        "format does not match" in note for note in repair_plan.notes
+    ), repair_plan.notes
 
 
 def test_openexr_sequence_label_matches_the_preset():
@@ -447,7 +452,7 @@ def test_dpx_cineon_sequence_maps_to_dpx():
     preset = dict(
         EXR,
         format="DPX/Cineon Sequence",
-        name_pattern="{product_name}_[#####]",
+        name_pattern="{product_name}",
     )
     name = RULES.preset_name(
         "my_shot", preset, {"file_name": "/d/out/x.dpx"}
@@ -478,6 +483,7 @@ def test_manual_format_reports_manual_switch():
     )
     assert keys(problems) == ["manual"], keys(problems)
     assert "manually" in problems[0].message, problems[0].message
+    assert "read-only" in problems[0].message.lower(), problems[0].message
 
 
 def test_exr_sequence_alias_matches_openexr():
@@ -696,14 +702,12 @@ def test_dotted_product_name_is_repaired():
     )
 
 
-def test_codec_is_named_when_no_preset_allows_it():
+def test_module_codec_does_not_affect_matching():
     presets = [{
-        "label": "ProRes",
         "format": "QuickTime",
-        "codec": "ProRes 422 HQ",
         "name_pattern": "{product_name}",
-        "sequence": False,
-        "padding": 5,
+        "frame_sequence": "single_file",
+        "sequence": _seq(),
     }]
     problems = validate(
         [
@@ -716,11 +720,51 @@ def test_codec_is_named_when_no_preset_allows_it():
         ],
         presets=presets,
     )
-    assert keys(problems) == ["not_allowed"], keys(problems)
+    assert keys(problems) == [], keys(problems)
 
-    message = problems[0].message.lower()
-    assert "animation" in message, message
-    assert "prores 422 hq" in message, message
+
+def test_custom_frame_token_pattern_and_padding():
+    preset = dict(
+        EXR,
+        sequence=_seq(padding=4, frame_token_pattern=".[####]"),
+    )
+    name = RULES.preset_name(
+        "my_shot", preset, {"file_name": "/d/out/x.exr"}
+    )
+    assert name == "my_shot.[####].exr", name
+    problems = validate(
+        [
+            {
+                "index": 1,
+                "format": "OpenEXR",
+                "file_name": f"file:///D:/out/{name}",
+            }
+        ],
+        presets=[preset],
+    )
+    assert keys(problems) == [], keys(problems)
+
+
+def test_single_file_ignores_frame_token_pattern():
+    preset = dict(
+        MP4,
+        frame_sequence="single_file",
+        sequence=_seq(padding=4, frame_token_pattern=".[####]"),
+    )
+    name = RULES.preset_name(
+        "my_shot", preset, {"file_name": "/d/out/x.mp4"}
+    )
+    assert name == "my_shot.mp4", name
+
+
+def test_base_pattern_extension_kept_after_frame_token():
+    preset = dict(
+        EXR,
+        name_pattern="{product_name}.exr",
+        sequence=_seq(padding=4, frame_token_pattern=".[####]"),
+    )
+    name = RULES.preset_name("my_shot", preset, {"file_name": ""})
+    assert name == "my_shot.[####].exr", name
 
 
 def test_missing_name_is_repaired_with_the_preset_extension():
@@ -750,7 +794,11 @@ def test_missing_name_is_repaired_with_the_preset_extension():
 def test_token_in_a_single_file_preset_is_dropped():
     # A token in a single file preset is a configuration mistake; the
     # sequence flag wins, otherwise Repair writes a name the preset rejects.
-    preset = dict(EXR, sequence=False)
+    preset = dict(
+        EXR,
+        name_pattern="{product_name}_[#####]",
+        frame_sequence="single_file",
+    )
     repair_plan = plan(
         [
             {
@@ -803,7 +851,7 @@ def test_preset_name_single_file_drops_frame_token():
 
 
 def test_preset_name_keeps_current_extension_over_pattern_and_format():
-    preset = dict(EXR, name_pattern="{product_name}_[#####].exr")
+    preset = dict(EXR, name_pattern="{product_name}.exr")
     name = RULES.preset_name(
         "my_shot", preset, {"file_name": "/d/out/other.mov"}
     )
@@ -811,7 +859,7 @@ def test_preset_name_keeps_current_extension_over_pattern_and_format():
 
 
 def test_preset_name_strips_appended_frame_digits_from_extension():
-    preset = dict(EXR, name_pattern="{product_name}_[#####]")
+    preset = dict(EXR, name_pattern="{product_name}")
     name = RULES.preset_name(
         "my_shot", preset, {"file_name": "/d/out/my_shot.exr00835"}
     )

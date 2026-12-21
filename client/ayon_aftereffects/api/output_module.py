@@ -1,9 +1,9 @@
 """Output Module checks for the After Effects Render Queue.
 
-A Render Queue item stores the file format, the codec and the output file
-name in its Output Module. AYON only rewrites the output folder, so the
-format stays under the artist's control - which is why it is worth
-validating before a render starts.
+A Render Queue item stores the file format and the output file name in
+its Output Module. AYON only rewrites the output folder, so the format
+stays under the artist's control - which is why it is worth validating
+before a render starts.
 
 This module is pure Python on purpose: no AYON or After Effects imports,
 so every rule can be unit tested without launching After Effects.
@@ -18,6 +18,9 @@ from typing import Any, Iterable, Iterator, Mapping
 
 #: Frame padding assumed when a preset does not configure it.
 DEFAULT_PADDING = 5
+
+#: Frame token pattern appended when a sequence preset omits it.
+DEFAULT_FRAME_TOKEN_PATTERN = "_[#####]"
 
 #: Extension(s) of each Output Module format. The settings describe a
 #: preset by format and file name only; the extension follows from the
@@ -123,8 +126,8 @@ class OutputProblem:
 class RepairPlan:
     """Writes the Repair action can perform, and what it must leave alone.
 
-    A write is a dict with `index`, `file_name`, `extension` and `codec`;
-    the extension is what the alignment matches an Output Module template
+    A write is a dict with `index`, `file_name` and `extension`; the
+    extension is what the alignment matches an Output Module template
     against.
     """
 
@@ -162,9 +165,9 @@ def manual_format_message(index: int, expected: Any, actual: Any = "") -> str:
     used = f"'{actual}'" if actual else "another format"
     return (
         f"Output Module {index} uses {used}, expected '{expected}'. "
-        f"After Effects cannot change the format from a script due to "
-        f"API limitations, so switch the Output Module to "
-        f"'{expected}' manually."
+        f"'{expected}' is a read-only template in the After Effects API "
+        f"and cannot be repaired by the Repair action, so switch the "
+        f"Output Module to '{expected}' manually."
     )
 
 
@@ -237,11 +240,12 @@ def describe_presets(presets: Iterable[Any]) -> str:
     """
     labels = []
     for preset in presets:
-        # Labels are shown to the artist, keep them as written
-        label = (
-            str(_get(preset, "label", "") or "").strip()
-            or str(_get(preset, "format", "") or "").strip()
-        )
+        # Format names are shown to the artist, keep them as written
+        label = str(
+            _get(preset, "format_name", "")
+            or _get(preset, "format", "")
+            or ""
+        ).strip()
         if not label:
             continue
 
@@ -250,11 +254,7 @@ def describe_presets(presets: Iterable[Any]) -> str:
             for ext in (_get(preset, "extensions", None) or [])
             if str(ext).strip()
         ]
-        details = []
-        codec = _text(_get(preset, "codec", ""))
-        if codec:
-            details.append(codec)
-        details.extend("." + ext for ext in extensions)
+        details = ["." + ext for ext in extensions]
         if details:
             label = f"{label} ({', '.join(details)})"
         labels.append(label)
@@ -269,9 +269,8 @@ def match_preset(
 ) -> Mapping[str, Any] | None:
     """Return the preset an Output Module belongs to.
 
-    A preset is matched by format and codec. When the host could not
-    report the format (older extension), the extension is used as a last
-    resort.
+    A preset is matched by format. When the host could not report the
+    format (older extension), the extension is used as a last resort.
 
     Args:
         module: Output Module record, dictionary or model.
@@ -292,13 +291,10 @@ def _matching_presets(
     """Yield matching presets by format, then by extension."""
     presets = list(presets)
     module_format = _get(module, "format", "")
-    module_codec = _text(_get(module, "codec", ""))
 
     for preset in presets:
         if preset["format"] and not same_format(
                 preset["format_name"], module_format):
-            continue
-        if preset["codec"] and preset["codec"] != module_codec:
             continue
         yield preset
 
@@ -398,10 +394,10 @@ def build_repair(
     """Plan the Output Module writes needed to fix the reported problems.
 
     Only modules that fail validation are written, so Repair never touches
-    an Output Module the artist already set up correctly. The format and
-    codec are aligned by applying an Output Module template that writes
-    them, because After Effects has no scripting call to set them
-    directly; the file name is aligned in the same write.
+    an Output Module the artist already set up correctly. The format is
+    aligned by applying an Output Module template that writes it, because
+    After Effects has no scripting call to set it directly; the file name
+    is aligned in the same write.
 
     Args:
         product_name: Product name of the instance.
@@ -480,16 +476,16 @@ def _repair_notes(
         problems: Problems found for the module.
 
     Returns:
-        Notes for format and codec problems, empty when there are none.
+        Notes for format problems, empty when there are none.
     """
     if not any(
-        problem.key in ("not_allowed", "format", "codec")
+        problem.key in ("not_allowed", "format")
         for problem in problems
     ):
         return []
-    label = preset["label"] or preset["format"] or "preset"
+    label = preset["format_name"] or preset["format"] or "preset"
     return [
-        f"Output Module {index}: format or codec does not match "
+        f"Output Module {index}: format does not match "
         f"'{label}'; Repair applies an Output Module template that "
         f"writes it."
     ]
@@ -552,12 +548,7 @@ def _validate_module(
                     },
                 )
             ]
-        configured = (
-            module_format or actual.ext or "unknown"
-        )
-        codec = _get(module, "codec", "")
-        if codec:
-            configured = f"{configured} / {codec}"
+        configured = module_format or actual.ext or "unknown"
         return [
             OutputProblem(
                 key="not_allowed",
@@ -583,9 +574,7 @@ def _validate_preset(
 ) -> list[OutputProblem]:
     """Check all rules for one matching preset."""
     index = _get(module, "index", 1) or 1
-    label = (
-        preset["label"] or preset["format"] or "preset"
-    )
+    label = preset["format_name"] or preset["format"] or "preset"
     problems: list[OutputProblem] = []
 
     extensions = preset["extensions"]
@@ -715,24 +704,6 @@ def _validate_preset(
                 )
             )
 
-    if preset["codec"] and _get(module, "codec", ""):
-        if _text(_get(module, "codec")) != preset["codec"]:
-            problems.append(
-                OutputProblem(
-                    key="codec",
-                    message=(
-                        f"Output Module {index} uses codec "
-                        f"'{_get(module, 'codec')}', expected "
-                        f"'{preset['codec']}'."
-                    ),
-                    fields={
-                        "index": index,
-                        "actual": _get(module, "codec"),
-                        "expected": preset["codec"],
-                    },
-                )
-            )
-
     return problems
 
 
@@ -776,7 +747,6 @@ def _plan_name(
         "index": index,
         "file_name": file_name,
         "extension": extension,
-        "codec": preset.get("codec_name") or "",
     }
     return write, note
 
@@ -927,21 +897,49 @@ def _normalize_preset(preset: Any) -> dict[str, Any]:
     if not extensions:
         extensions = list(format_extensions(format_name))
 
-    padding = _get(preset, "padding", DEFAULT_PADDING)
+    raw_frame_sequence = _get(preset, "frame_sequence", None)
+    seq_settings = _get(preset, "sequence", None)
+    if raw_frame_sequence is not None:
+        is_sequence = raw_frame_sequence == "sequence"
+        seq_mapping = (
+            seq_settings if isinstance(seq_settings, Mapping) else {}
+        )
+        token_pattern = str(
+            _get(seq_mapping, "frame_token_pattern", "")
+            or DEFAULT_FRAME_TOKEN_PATTERN
+        )
+        padding = _get(seq_mapping, "padding", DEFAULT_PADDING)
+        base_pattern = str(_get(preset, "name_pattern", "") or "")
+        if is_sequence and base_pattern:
+            stem, pattern_ext = _split_name(base_pattern)
+            name_pattern = (
+                stem
+                + token_pattern
+                + ("." + pattern_ext if pattern_ext else "")
+            )
+        else:
+            name_pattern = base_pattern
+    elif isinstance(seq_settings, bool):
+        # Already normalized preset (idempotent re-normalization)
+        is_sequence = seq_settings
+        padding = _get(preset, "padding", DEFAULT_PADDING)
+        name_pattern = str(_get(preset, "name_pattern", "") or "")
+    else:
+        is_sequence = False
+        padding = DEFAULT_PADDING
+        name_pattern = str(_get(preset, "name_pattern", "") or "")
+
     try:
         padding = int(padding)
     except (TypeError, ValueError):
         padding = DEFAULT_PADDING
 
     return {
-        "label": str(_get(preset, "label", "") or "").strip(),
         "format": _text(format_name),
         "format_name": format_name,
-        "codec_name": str(_get(preset, "codec", "") or "").strip(),
-        "codec": _text(_get(preset, "codec", "")),
-        "name_pattern": str(_get(preset, "name_pattern", "") or ""),
+        "name_pattern": name_pattern,
         "extensions": extensions,
-        "sequence": bool(_get(preset, "sequence", False)),
+        "sequence": is_sequence,
         "padding": max(padding, 1),
     }
 

@@ -1,13 +1,13 @@
 """Validate the Render Queue Output Module of render instances.
 
-The Output Module of a Render Queue item decides the format, the codec
-and the output file name. AYON only rewrites the output folder, so a
-wrong format or a file name that does not match the product name is
-discovered too late - after the render has finished.
+The Output Module of a Render Queue item decides the format and the
+output file name. AYON only rewrites the output folder, so a wrong
+format or a file name that does not match the product name is discovered
+too late - after the render has finished.
 
-The expected Output Module comes from the 'Output Module profiles' of
-the Create Render settings. `RenderCreator` stores the profile matching
-the folder and task type of the instance in its transient data.
+The expected Output Module comes from the 'Output Module profiles'
+configured on this plugin, matched against the folder and task type of
+the instance at publish time.
 
 Requires the AYON extension to provide `getOutputModuleInfo`. With an
 older extension only the file name and the extension are validated.
@@ -15,8 +15,11 @@ older extension only the file name and the extension are validated.
 
 from __future__ import annotations
 
+import copy
+
 import pyblish.api
 
+from ayon_core.lib import filter_profiles
 from ayon_core.pipeline import (
     OptionalPyblishPluginMixin,
     PublishXmlValidationError,
@@ -43,23 +46,22 @@ ERROR_KEYS = {
     "not_allowed": "not_allowed",
     "format": "not_allowed",
     "manual": "not_allowed",
-    "codec": "not_allowed",
 }
 
 
 class ValidateOutputModule(
     OptionalPyblishPluginMixin, pyblish.api.InstancePlugin
 ):
-    """Check format, codec and file name of the Render Queue item.
+    """Check format and file name of the Render Queue item.
 
     Each Output Module of the instance composition is compared with the
-    Output Module profile matching the instance context: format, codec,
-    extension, file name and the `[#####]` frame token.
+    Output Module profile matching the instance context: format,
+    extension, file name and the frame token built from the profile's
+    frame token pattern when Frame sequence is enabled.
 
-    Profiles are configured in the Create Render settings, the matching
-    one is passed in
-    `instance.data["transientData"]["output_module_profile"]`. Without a
-    matching profile there is nothing to validate.
+    Profiles are configured on this plugin and matched at publish time
+    against `folderEntity` and `taskEntity`. Without a matching profile
+    there is nothing to validate.
 
     The plugin is disabled by default. Enable it per project once the
     profiles match the studio Output Module settings, otherwise
@@ -74,6 +76,7 @@ class ValidateOutputModule(
     actions = [RepairAction]
 
     optional = True
+    output_module_profiles = []
 
     def process(self, instance):
         """Check all Output Modules of the instance composition.
@@ -122,8 +125,8 @@ class ValidateOutputModule(
         """Write the Output Module settings the instance should have.
 
         A classmethod: `RepairAction` calls it on the plugin class, not
-        on an instance. The expected preset is read from the instance
-        transient data, same as in `process`.
+        on an instance. The expected preset is resolved from the plugin's
+        `output_module_profiles`, same as in `process`.
 
         Args:
             instance (pyblish.api.Instance): Publish instance.
@@ -159,7 +162,6 @@ class ValidateOutputModule(
                     write["index"],
                     write["file_name"],
                     extension=write["extension"],
-                    codec=write["codec"],
                 )
             except Exception:
                 cls.log.warning(
@@ -183,31 +185,38 @@ class ValidateOutputModule(
     def _get_presets(cls, instance):
         """Return the Output Module preset expected for the instance.
 
-        `RenderCreator` stores the Create Render 'Output Module profile'
-        matching the instance context in its transient data. An empty
-        output label falls back to the profile name, so validation
-        messages stay readable.
+        Matches `cls.output_module_profiles` against the instance's
+        folder type and task type.
 
         Args:
             instance (pyblish.api.Instance): Publish instance.
 
         Returns:
-            list[dict]: The profile preset, or an empty list when no
-                profile matches the instance context.
+            list[dict]: Copy of the matching profile output preset, or an
+                empty list when no profile is configured or none matches.
         """
-        transient_data = instance.data.get("transientData", {})
-        profile = transient_data.get("output_module_profile", {})
-        preset = profile.get("output", {})
+        if not cls.output_module_profiles:
+            return []
+
+        folder_entity = instance.data.get("folderEntity") or {}
+        task_entity = instance.data.get("taskEntity") or {}
+        profile = filter_profiles(
+            cls.output_module_profiles,
+            {
+                "folder_types": folder_entity.get("folderType", ""),
+                "task_types": task_entity.get("taskType", ""),
+            },
+            logger=cls.log,
+        )
+        preset = profile.get("output", {}) if profile else {}
         if not preset:
             cls.log.debug(
-                "No Create Render Output Module profile matches the "
-                "instance context."
+                "No Validate Output Module profile matches the instance "
+                "context."
             )
             return []
 
-        if not preset.get("label", "").strip():
-            preset["label"] = profile.get("name", "")
-        return [preset]
+        return [copy.deepcopy(preset)]
 
     @classmethod
     def _collect_modules(cls, instance):

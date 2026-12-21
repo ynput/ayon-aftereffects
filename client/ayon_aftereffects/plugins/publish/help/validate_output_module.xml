@@ -24,17 +24,21 @@ open `Window > Render Queue`, select the item of the composition, open
 <detail>
 ### __Detailed Info__ (optional)
 
-Format, codec, file name and frame numbering of the Render Queue item are
+Format, file name and frame numbering of the Render Queue item are
 compared with the Output Module profile matching the folder and task type
 of the instance, configured in
-`ayon+settings://aftereffects/create/RenderCreator/output_module_profiles`.
+`ayon+settings://aftereffects/publish/ValidateOutputModule/output_module_profiles`.
 
 Frame sequences need AE's `[#####]` token, not a printf pattern such as
 `%05d`.
 
-Repair only writes the Output Modules that fail, and only their file name:
-After Effects does not allow a script to change format and codec, so
-those are left to you.
+Repair only writes the Output Modules that fail, and only their file name.
+Some After Effects Output Module templates are read-only in the After
+Effects API and cannot be repaired by the **Repair** action (formats such as
+OpenEXR Sequence, DPX/Cineon Sequence, JPEG Sequence, Targa Sequence,
+Radiance Sequence, SGI Sequence, RLA Sequence, IFF Sequence, BMP Sequence,
+FLC, Filmstrip, WAV and MP3), so those must be set manually in the Output
+Module.
 </detail>
 </error>
 <error id="name">
@@ -54,7 +58,7 @@ the publisher (circular arrow button).
 
 Or rename the file in the Render Queue `Output To` field, or change the file
 name pattern of the profile in
-`ayon+settings://aftereffects/create/RenderCreator/output_module_profiles`.
+`ayon+settings://aftereffects/publish/ValidateOutputModule/output_module_profiles`.
 </description>
 </error>
 <error id="extension">
@@ -70,10 +74,14 @@ Output Module {index} writes '{actual}', expected {expected}.
 
 Change the format in the Output Module, or change the format of the
 profile in
-`ayon+settings://aftereffects/create/RenderCreator/output_module_profiles`.
+`ayon+settings://aftereffects/publish/ValidateOutputModule/output_module_profiles`.
 
 **Repair** cannot change the extension: the format decides what After
-Effects writes, and a script cannot change the format.
+Effects writes, and some Output Module templates are read-only in the After
+Effects API and cannot be repaired by the **Repair** action (formats such as
+OpenEXR Sequence, DPX/Cineon Sequence, JPEG Sequence, Targa Sequence,
+Radiance Sequence, SGI Sequence, RLA Sequence, IFF Sequence, BMP Sequence,
+FLC, Filmstrip, WAV and MP3). Switch those manually in the Output Module.
 </description>
 </error>
 <error id="sequence">
@@ -87,12 +95,13 @@ Output Module {index} writes '{actual}'.
 
 ### How to repair?
 
-Click **Repair** to rewrite the name with the configured frame token and
-padding, then **refresh** the publisher (circular arrow button).
+Click **Repair** to rewrite the name with the profile's 'Frame token
+pattern' and 'Frame padding', then **refresh** the publisher (circular
+arrow button).
 
 Or use a `[#####]` token in the file name for frame sequences, and a plain
 name for single file formats. Or change the profile in
-`ayon+settings://aftereffects/create/RenderCreator/output_module_profiles`.
+`ayon+settings://aftereffects/publish/ValidateOutputModule/output_module_profiles`.
 </description>
 </error>
 <error id="not_allowed">
@@ -109,9 +118,13 @@ Output Module {index} uses '{actual}'.
 Set the Output Module to match the profile: {allowed}
 
 Or change the format of the profile in
-`ayon+settings://aftereffects/create/RenderCreator/output_module_profiles`.
+`ayon+settings://aftereffects/publish/ValidateOutputModule/output_module_profiles`.
 
-**Repair** cannot switch the format, set it in the Output Module by hand.
+Some After Effects Output Module templates are read-only in the After
+Effects API and cannot be repaired by the **Repair** action (formats such as
+OpenEXR Sequence, DPX/Cineon Sequence, JPEG Sequence, Targa Sequence,
+Radiance Sequence, SGI Sequence, RLA Sequence, IFF Sequence, BMP Sequence,
+FLC, Filmstrip, WAV and MP3). Switch those manually in the Output Module.
 </description>
 </error>
 </root>
