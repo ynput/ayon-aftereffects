@@ -22,6 +22,10 @@ class CollectFootageAudio(pyblish.api.ContextPlugin):
                 if not comp_id:
                     self.log.debug("No comp_id filled in instance")
                     continue
+                audio_url = get_stub().get_audio_url(comp_id)
+                if not audio_url:
+                    self.log.debug("No audio layer with a file found")
+                    continue
                 context.data["audioFile"] = os.path.normpath(
-                    get_stub().get_audio_url(comp_id)
+                    audio_url
                 ).replace("\\", "/")

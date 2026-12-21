@@ -1,11 +1,12 @@
 from __future__ import annotations
 import os
-import re
-import sys
 import json
 import contextlib
-import pyblish
+import pyblish.api
+import pyblish.util
 from typing import Union
+
+from qtpy import QtCore
 
 from ayon_core.pipeline.context_tools import get_current_task_entity
 from ayon_core.lib import Logger
@@ -16,33 +17,27 @@ log = Logger.get_logger(__name__)
 
 
 def raise_window_to_front(window):
-    """Raise a Qt window to the foreground.
-    On Windows, activateWindow() is silently ignored when the calling
-    process does not own the foreground (e.g. when triggered via the
-    CEP panel). AttachThreadInput temporarily borrows the foreground
-    thread's input state so SetForegroundWindow succeeds even on the
-    first call, before Python has ever received focus.
+    """Show a window, restore it if minimized and bring it to the front.
+
+    Panel clicks go to After Effects, so this process does not own the
+    foreground and Windows ignores 'activateWindow', leaving the window
+    behind After Effects. Briefly making the window stay on top lifts it
+    above After Effects without it staying on top afterwards.
+
     Args:
         window (QtWidgets.QWidget): Window to bring to the front.
     """
     window.show()
+    window.setWindowState(
+        (window.windowState() & ~QtCore.Qt.WindowMinimized)
+        | QtCore.Qt.WindowActive
+    )
+    handle = window.windowHandle()
+    flags = handle.flags()
+    handle.setFlags(flags | QtCore.Qt.WindowStaysOnTopHint)
+    handle.setFlags(flags)
     window.raise_()
     window.activateWindow()
-    if sys.platform == "win32":
-        import ctypes
-        user32 = ctypes.windll.user32
-        hwnd = int(window.winId())
-        foreground_hwnd = user32.GetForegroundWindow()
-        foreground_tid = user32.GetWindowThreadProcessId(
-            foreground_hwnd, None
-        )
-        current_tid = ctypes.windll.kernel32.GetCurrentThreadId()
-        if foreground_tid and foreground_tid != current_tid:
-            user32.AttachThreadInput(current_tid, foreground_tid, True)
-            user32.SetForegroundWindow(hwnd)
-            user32.AttachThreadInput(current_tid, foreground_tid, False)
-        else:
-            user32.SetForegroundWindow(hwnd)
 
 
 @contextlib.contextmanager
@@ -65,28 +60,27 @@ def get_extension_manifest_path():
 
 
 def get_unique_item_name(items, name):
-    """Creates unique name for 'item'.
+    """Return 'name' with the next free number as a suffix.
 
-    Gets all item names (compositions|containers) and if 'name' is
-    present in them, increases suffix by 1 (eg. creates unique item name
-      - for Loader)
+    Looks at the existing names of the form '<name>_<number>' and returns
+    one more than the highest number. So a deleted or renamed item never
+    makes the new name repeat an existing one. Names with a suffix that is
+    not a number, such as '<name>_old', are ignored.
 
     Args:
-        items (list): of strings, names only
-        name (string):  checked value
+        items (Iterable[str]): Names of the existing items.
+        name (str): Base name, without the number suffix.
 
     Returns:
-        (string): name_00X (without version)
+        str: '<name>_<NNN>', for example 'sh010_plateMain_003'.
     """
-    names = {}
-    index_regex = re.compile(r"_\d{3}$")
+    highest = 0
     for item in items:
-        item_name = index_regex.sub("", item)
-        names.setdefault(item_name, 0)
-        names[item_name] += 1
-    occurrences = names.get(name, 0)
+        base, _, number = item.rpartition("_")
+        if base == name and number.isdecimal():
+            highest = max(highest, int(number))
 
-    return "{}_{:0>3d}".format(name, occurrences + 1)
+    return f"{name}_{highest + 1:03d}"
 
 
 def get_background_layers(file_url):
@@ -190,12 +184,12 @@ def set_settings(
         return
 
     for comp_id in comp_ids:
-        msg = f"Setting for comp {comp_id} " + msg
-        log.debug(msg)
+        comp_msg = f"Setting for comp {comp_id} " + msg
+        log.debug(comp_msg)
         stub.set_comp_properties(comp_id, frame_start, frames_duration,
                                  fps, width, height)
         if print_msg:
-            stub.print_msg(msg)
+            stub.print_msg(comp_msg)
 
 
 def find_close_plugin(close_plugin_name, log):
