@@ -1,7 +1,8 @@
 import re
 import copy
-from ayon_core.lib import StringTemplate
+from ayon_core.lib import StringTemplate, TemplateUnsolved
 from ayon_core.pipeline import LoaderPlugin
+from ayon_core.pipeline.load import LoadError
 
 from .launch_logic import get_stub
 from ayon_aftereffects.api.lib import get_unique_item_name
@@ -92,5 +93,12 @@ class AfterEffectsLoader(LoaderPlugin):
             data["version"]["version"] = f"v{version:03d}"
 
         data.update(data_to_updated)
-        return StringTemplate(
-            self.loaded_item_name_template).format_strict(data)
+        template = self.loaded_item_name_template
+        try:
+            return str(StringTemplate.format_strict_template(template, data))
+        except TemplateUnsolved as exc:
+            raise LoadError(
+                "Setting 'aftereffects/load/"
+                f"{self.__class__.__name__}/loaded_item_name_template' "
+                f"cannot be filled: {exc}"
+            ) from exc
