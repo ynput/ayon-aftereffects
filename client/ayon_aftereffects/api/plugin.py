@@ -1,5 +1,5 @@
 import re
-
+import copy
 from ayon_core.lib import StringTemplate, TemplateUnsolved
 from ayon_core.pipeline import LoaderPlugin
 from ayon_core.pipeline.load import LoadError
@@ -75,7 +75,9 @@ class AfterEffectsLoader(LoaderPlugin):
     def _format_loaded_item_name(self, context):
         folder = context["folder"]
         product = context["product"]
-        data = {
+
+        data = copy.deepcopy(context)
+        data_to_updated = {
             "project": {"name": context["project"]["name"]},
             "folder": {
                 "name": folder["name"],
@@ -87,6 +89,18 @@ class AfterEffectsLoader(LoaderPlugin):
             },
             "representation": {"name": context["representation"].get("name")},
         }
+
+        version = data["version"]["version"]
+
+        # if user set {version[version]},
+        # the copied data from data["version"]["version"] convert
+        # to set the version of the exclusive version folder
+        if version < 0:
+            data["version"]["version"] = "hero"
+        else:
+            data["version"]["version"] = f"v{version:03d}"
+
+        data.update(data_to_updated)
         template = self.loaded_item_name_template
         try:
             return str(StringTemplate.format_strict_template(template, data))
