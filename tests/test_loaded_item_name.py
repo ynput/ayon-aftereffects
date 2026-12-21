@@ -123,3 +123,76 @@ def test_update_with_custom_template(monkeypatch, current_name, expected):
         loader._get_loaded_item_name(stub, make_context(), current_name)
         == expected
     )
+
+
+@pytest.mark.parametrize(
+    ("unnumbered", "existing", "expected"),
+    [
+        pytest.param(True, [], "sh010_plateMain", id="first_load_unnumbered"),
+        pytest.param(
+            True,
+            ["sh010_plateMain"],
+            "sh010_plateMain_001",
+            id="second_load_starts_at_001",
+        ),
+        pytest.param(
+            True,
+            ["sh010_plateMain", "sh010_plateMain_001"],
+            "sh010_plateMain_002",
+            id="third_load",
+        ),
+        pytest.param(
+            True,
+            ["sh010_plateMain_001"],
+            "sh010_plateMain",
+            id="deleted_unnumbered_name_is_reused",
+        ),
+        pytest.param(
+            True,
+            ["sh010_plateMain_extra"],
+            "sh010_plateMain",
+            id="longer_name_does_not_take_it",
+        ),
+        pytest.param(False, [], "sh010_plateMain_001", id="setting_off"),
+    ],
+)
+def test_unnumbered_first_item(monkeypatch, unnumbered, existing, expected):
+    loader = make_loader(monkeypatch)
+    monkeypatch.setattr(FileLoader, "unnumbered_first_item", unnumbered)
+    stub = FakeStub(footages=existing)
+    assert loader._get_loaded_item_name(stub, make_context()) == expected
+
+
+@pytest.mark.parametrize(
+    ("product_name", "current_name", "expected"),
+    [
+        pytest.param(
+            "plateMain",
+            "sh010_plateMain",
+            "sh010_plateMain",
+            id="unnumbered_name_kept",
+        ),
+        pytest.param(
+            "plate_01",
+            "sh010_plate_01",
+            "sh010_plate_01",
+            id="product_ending_in_digits_kept",
+        ),
+        pytest.param(
+            "plateB",
+            "sh010_plateMain",
+            "sh010_plateB",
+            id="switch_gets_unnumbered_name",
+        ),
+    ],
+)
+def test_update_with_unnumbered_first_item(
+    monkeypatch, product_name, current_name, expected
+):
+    loader = make_loader(monkeypatch)
+    monkeypatch.setattr(FileLoader, "unnumbered_first_item", True)
+    stub = FakeStub(footages=[current_name])
+    context = make_context(product_name=product_name)
+    assert (
+        loader._get_loaded_item_name(stub, context, current_name) == expected
+    )

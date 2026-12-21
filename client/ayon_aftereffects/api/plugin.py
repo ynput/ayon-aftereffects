@@ -12,6 +12,8 @@ class AfterEffectsLoader(LoaderPlugin):
     # Set from 'aftereffects/load/<plugin>/loaded_item_name_template'.
     loaded_item_name_template = "{folder[name]}_{product[name]}"
     settings_category = "aftereffects"
+    # Set from 'aftereffects/load/<plugin>/unnumbered_first_item'.
+    unnumbered_first_item = False
     # 'stub.get_items' arguments that list the items a new name must not
     # repeat.
     loaded_items_filter = {"comps": True}
@@ -39,14 +41,15 @@ class AfterEffectsLoader(LoaderPlugin):
 
         The name is 'loaded_item_name_template' filled from 'context', then
         a number that keeps it unique, for example 'sh010_plateMain_001'.
-        The loaded icon is not part of it.
+        With 'unnumbered_first_item', the filled template alone is used
+        while no other item has it. The loaded icon is not part of it.
 
         Args:
             stub (AfterEffectsServerStub): Connection to After Effects.
             context (dict): Representation context to load.
             current_name (str, optional): Name the item has now, when it is
-                updated. It is kept if it has the same filled template, so a
-                version change does not rename the item.
+                updated. It is kept if it is the filled template, with or
+                without a number, so a version change does not rename it.
 
         Returns:
             str: Name for the item.
@@ -55,13 +58,18 @@ class AfterEffectsLoader(LoaderPlugin):
             LoadError: The template uses a key that 'context' cannot fill.
         """
         base_name = self._format_loaded_item_name(context)
-        if current_name and re.sub(r"_\d+$", "", current_name) == base_name:
+        if current_name and base_name in (
+            current_name,
+            re.sub(r"_\d+$", "", current_name),
+        ):
             return current_name
 
         existing_names = [
             item.name.replace(stub.LOADED_ICON, "")
             for item in stub.get_items(**self.loaded_items_filter)
         ]
+        if self.unnumbered_first_item and base_name not in existing_names:
+            return base_name
         return get_unique_item_name(existing_names, base_name)
 
     def _format_loaded_item_name(self, context):

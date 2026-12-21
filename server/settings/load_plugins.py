@@ -9,6 +9,15 @@ class LoaderPluginModel(BaseSettingsModel):
         title="Loaded item name",
         description="Name of the loaded item in the Project panel.",
     )
+    unnumbered_first_item: bool = SettingsField(
+        False,
+        title="Leave the first item unnumbered",
+        description=(
+            "Name the first loaded item without a number, for example "
+            "'sh010_plateMain'. Numbering starts at _001 while an item "
+            "has that name."
+        ),
+    )
 
 
 class AfterEffectsLoadPlugins(BaseSettingsModel):
@@ -25,8 +34,10 @@ class AfterEffectsLoadPlugins(BaseSettingsModel):
 AE_LOAD_PLUGINS_DEFAULTS = {
     "FileLoader": {
         "loaded_item_name_template": DEFAULT_LOADED_ITEM_NAME_TEMPLATE,
+        "unnumbered_first_item": False,
     },
     "BackgroundLoader": {
         "loaded_item_name_template": DEFAULT_LOADED_ITEM_NAME_TEMPLATE,
+        "unnumbered_first_item": False,
     },
 }
