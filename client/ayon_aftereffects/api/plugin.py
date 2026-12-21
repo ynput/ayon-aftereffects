@@ -65,9 +65,8 @@ class AfterEffectsLoader(LoaderPlugin):
         return get_unique_item_name(existing_names, base_name)
 
     def _format_loaded_item_name(self, context):
-        folder = context["folder"]
-        product = context["product"]
-        data = {
+        data = copy.deepcopy(context)
+        data_to_update = {
             "project": {"name": context["project"]["name"]},
             "folder": {
                 "name": folder["name"],
@@ -79,12 +78,5 @@ class AfterEffectsLoader(LoaderPlugin):
             },
             "representation": {"name": context["representation"].get("name")},
         }
-        template = self.loaded_item_name_template
-        try:
-            return str(StringTemplate.format_strict_template(template, data))
-        except TemplateUnsolved as exc:
-            raise LoadError(
-                "Setting 'aftereffects/load/"
-                f"{self.__class__.__name__}/loaded_item_name_template' "
-                f"cannot be filled: {exc}"
-            ) from exc
+        data.update(data_to_update)
+        return StringTemplate(self.loaded_item_name_template).format_strict(data)
