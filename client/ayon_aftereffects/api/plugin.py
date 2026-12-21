@@ -65,18 +65,21 @@ class AfterEffectsLoader(LoaderPlugin):
         return get_unique_item_name(existing_names, base_name)
 
     def _format_loaded_item_name(self, context):
-        data = copy.deepcopy(context)
-        data_to_update = {
-            "project": {"name": context["project"]["name"]},
-            "folder": {
-                "name": folder["name"],
-                "type": folder.get("folderType"),
-            },
-            "product": {
-                "name": product["name"],
-                "type": product.get("productType"),
-            },
-            "representation": {"name": context["representation"].get("name")},
+        folder = context["folder"]
+        product = context["product"]
+        # Every context field is a template key. 'type' is added as a short
+        # alias of 'folderType' and 'productType'. 'context' is not changed.
+        data = {
+            **context,
+            "folder": {**folder, "type": folder.get("folderType")},
+            "product": {**product, "type": product.get("productType")},
         }
-        data.update(data_to_update)
-        return StringTemplate(self.loaded_item_name_template).format_strict(data)
+        template = self.loaded_item_name_template
+        try:
+            return str(StringTemplate.format_strict_template(template, data))
+        except TemplateUnsolved as exc:
+            raise LoadError(
+                "Setting 'aftereffects/load/"
+                f"{self.__class__.__name__}/loaded_item_name_template' "
+                f"cannot be filled: {exc}"
+            ) from exc

@@ -27,6 +27,16 @@ def make_loader(monkeypatch, template=None, loader_cls=FileLoader):
             "demo_Shot_plate_exr_001",
             id="every_other_key",
         ),
+        pytest.param(
+            "{product[name]}_{version[name]}",
+            "plateMain_v003_001",
+            id="version_name",
+        ),
+        pytest.param(
+            "{folder[path]}_{product[productType]}",
+            "/shots/sh010_plate_001",
+            id="any_context_field",
+        ),
     ],
 )
 def test_new_item_name(monkeypatch, template, expected):
@@ -34,6 +44,13 @@ def test_new_item_name(monkeypatch, template, expected):
     assert loader._get_loaded_item_name(FakeStub(), make_context()) == (
         expected
     )
+
+
+def test_context_is_not_changed(monkeypatch):
+    loader = make_loader(monkeypatch)
+    context = make_context()
+    loader._get_loaded_item_name(FakeStub(), context)
+    assert context == make_context()
 
 
 def test_unknown_key_names_the_setting(monkeypatch):
