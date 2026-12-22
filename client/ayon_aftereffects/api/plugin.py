@@ -49,7 +49,8 @@ class AfterEffectsLoader(LoaderPlugin):
             context (dict): Representation context to load.
             current_name (str, optional): Name the item has now, when it is
                 updated. It is kept if it is the filled template, with or
-                without a number, so a version change does not rename it.
+                without a number. A version change renames the item only if
+                the template has a version key.
 
         Returns:
             str: Name for the item.
@@ -77,8 +78,11 @@ class AfterEffectsLoader(LoaderPlugin):
         product = context["product"]
 
         data = copy.deepcopy(context)
-        data_to_updated = {
-            "project": {"name": context["project"]["name"]},
+        data_to_update = {
+            "project": {
+                "name": context["project"]["name"],
+                "code": context["project"]["code"],
+            },
             "folder": {
                 "name": folder["name"],
                 "type": folder.get("folderType"),
@@ -100,7 +104,7 @@ class AfterEffectsLoader(LoaderPlugin):
         else:
             data["version"]["version"] = f"v{version:03d}"
 
-        data.update(data_to_updated)
+        data.update(data_to_update)
         template = self.loaded_item_name_template
         try:
             return str(StringTemplate.format_strict_template(template, data))
