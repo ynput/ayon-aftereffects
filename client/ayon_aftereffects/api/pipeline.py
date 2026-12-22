@@ -35,6 +35,7 @@ from ayon_core.tools.utils import get_ayon_qt_app
 from ayon_aftereffects import AFTEREFFECTS_ADDON_ROOT
 
 from .launch_logic import get_stub
+from .lib import strip_loaded_icon, sync_version_lock_icons
 from .scripts import run_scripts
 from .ws_stub import ConnectionNotEstablishedYet
 
@@ -194,7 +195,12 @@ class AfterEffectsHost(
 
 
 def on_workfile_opened():
-    """Run automatic scripts after a workfile was opened."""
+    """Repair version lock icons and run automatic scripts."""
+    try:
+        sync_version_lock_icons()
+    except Exception:
+        log.exception("Failed to update the version lock icons.")
+
     try:
         run_scripts(auto=True)
     except Exception:
@@ -248,7 +254,7 @@ def ls():
             continue
 
         # Append transient data
-        data["objectName"] = item.name.replace(stub.LOADED_ICON, '')
+        data["objectName"] = strip_loaded_icon(item.name)
         data["layer"] = item
         yield data
 

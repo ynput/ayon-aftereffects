@@ -11,7 +11,7 @@ from qtpy import QtCore
 from ayon_core.pipeline.context_tools import get_current_task_entity
 from ayon_core.lib import Logger
 
-from .ws_stub import get_stub
+from .ws_stub import AfterEffectsServerStub, get_stub
 
 log = Logger.get_logger(__name__)
 
@@ -81,6 +81,72 @@ def get_unique_item_name(items, name):
             highest = max(highest, int(number))
 
     return f"{name}_{highest + 1:03d}"
+
+
+def strip_loaded_icon(name: str) -> str:
+    """Return an item name without its loaded or locked icon."""
+    return name.lstrip(
+        AfterEffectsServerStub.LOADED_ICON + AfterEffectsServerStub.LOCKED_ICON
+    )
+
+
+def get_version_lock_name(name: str, locked: bool) -> str:
+    """Return the item name with the icon that matches the lock state.
+
+    The rest of the name is kept, so a name the artist changed survives. An
+    unlocked item only changes if it has the locked icon.
+
+    Args:
+        name (str): Current item name, with or without an icon.
+        locked (bool): Whether the loaded version is locked.
+
+    Returns:
+        str: For example '🔒sh010_plateMain_001' for a locked version.
+    """
+    if locked:
+        return AfterEffectsServerStub.LOCKED_ICON + strip_loaded_icon(name)
+    if name.startswith(AfterEffectsServerStub.LOCKED_ICON):
+        return AfterEffectsServerStub.LOADED_ICON + strip_loaded_icon(name)
+    return name
+
+
+def sync_version_lock_icons() -> None:
+    """Make the icons in the Project panel match the stored version locks.
+
+    The project metadata decides, so this also repairs icons that an undo, a
+    duplicated footage item or an older addon version left wrong. Only items
+    with a wrong icon are renamed.
+    """
+    stub = get_stub()
+    locked_by_id = {}
+    published_ids = set()
+    for meta in stub.get_metadata():
+        members = [int(member) for member in meta.get("members") or []]
+        if "container" in meta.get("id", ""):
+            # A background lists its folder and comp first, then its layers,
+            # which are matched by file name and must keep their names.
+            for item_id in members[:2]:
+                locked_by_id[item_id] = meta.get("version_locked") is True
+        else:
+            published_ids.update(members[:1])
+
+    for item in stub.get_items(comps=True, folders=True, footages=True):
+        item_id = int(item.id)
+        # The name of a published comp ends up in rendered file names.
+        if item_id in published_ids:
+            continue
+
+        locked = locked_by_id.get(item_id)
+        if locked is None:
+            # A copy of a loaded footage item has no container. Items without
+            # a file can have the same symbol in a name the artist chose.
+            if not item.path:
+                continue
+            locked = False
+
+        name = get_version_lock_name(item.name, locked)
+        if name != item.name:
+            stub.rename_item(item.id, name)
 
 
 def get_background_layers(file_url):

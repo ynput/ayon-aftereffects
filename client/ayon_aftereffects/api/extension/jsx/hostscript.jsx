@@ -395,6 +395,8 @@ function replaceItem(item_id, path, item_name){
     var item = app.project.itemByID(item_id);
     if (item){
         app.beginUndoGroup("Replace File");
+        // Replacing the file can change the name on its own
+        var old_name = item.name;
         try{
             if (isFileSequence(item)) {
                 item.replaceWithSequence(fp, false);
@@ -403,6 +405,7 @@ function replaceItem(item_id, path, item_name){
             }
 
             item.name = item_name;
+            _repairExpressions(old_name, item_name);
         } catch (error) {
             return _prepareError(error.toString() + " " + path);
         } finally {
@@ -424,9 +427,33 @@ function renameItem(item_id, new_name){
      */
     var item = app.project.itemByID(item_id);
     if (item){
+        var old_name = item.name;
         item.name = new_name;
+        _repairExpressions(old_name, new_name);
     }else{
         return _prepareError("There is no composition with "+ item_id);
+    }
+}
+
+function _repairExpressions(old_name, new_name){
+    /**
+     * Makes expressions that broke when an item was renamed use its new name.
+     *
+     * After Effects does not do this when a script renames an item. A name
+     * in a branch that does not run is missed, because that expression has
+     * no error yet. A failed repair never fails the rename.
+     *
+     * Args:
+     *    old_name (string): item name before the rename
+     *    new_name (string): item name after the rename
+     */
+    if (old_name === new_name){
+        return;
+    }
+    try{
+        app.project.autoFixExpressions(old_name, new_name);
+    } catch (error) {
+        $.writeln("Could not repair expressions: " + error.toString());
     }
 }
 
