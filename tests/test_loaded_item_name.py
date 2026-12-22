@@ -37,6 +37,11 @@ def make_loader(monkeypatch, template=None, loader_cls=FileLoader):
             "plateMain_v003_001",
             id="version_number_padded",
         ),
+        pytest.param(
+            "{project[code]}_{folder[name]}_{product[name]}",
+            "dmo_sh010_plateMain_001",
+            id="project_code",
+        ),
     ],
 )
 def test_new_item_name(monkeypatch, template, expected):

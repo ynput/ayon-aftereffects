@@ -52,7 +52,7 @@ def make_context(folder_name="sh010", product_name="plateMain", version=3):
     # negative ('version_name' in ayon-backend).
     version_name = "HERO" if version < 0 else f"v{version:03d}"
     return {
-        "project": {"name": "demo"},
+        "project": {"name": "demo", "code": "dmo"},
         "folder": {"name": folder_name, "folderType": "Shot"},
         "product": {"name": product_name, "productType": "plate"},
         "version": {"name": version_name, "version": version},
