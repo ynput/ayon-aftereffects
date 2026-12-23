@@ -95,6 +95,14 @@ class AfterEffectsServerStub():
 
         return self._handle_return(res)
 
+    def new_project(self):
+        """Closes the active project without saving and starts a new one."""
+        res = self.websocketserver.call_on_client(
+            self, "AfterEffects.new_project"
+        )
+
+        return self._handle_return(res)
+
     def get_metadata(self):
         """
             Get complete stored JSON with metadata from AE.Metadata.Label
@@ -408,8 +416,12 @@ class AfterEffectsServerStub():
         return self._handle_return(res)
 
     def is_saved(self):
-        # TODO
-        return True
+        """Returns True if the active project has no unsaved changes."""
+        res = self.websocketserver.call_on_client(
+            self, "AfterEffects.is_saved"
+        )
+
+        return self._handle_return(res)
 
     def set_label_color(self, item_id, color_idx):
         """

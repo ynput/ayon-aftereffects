@@ -53,6 +53,7 @@ class AfterEffectsHost(
     HostBase, IWorkfileHost, ILoadHost, IPublishHost, ITaskInUseHost
 ):
     name = "aftereffects"
+    supports_new_workfile = True
 
     def __init__(self):
         self._stub = None
@@ -101,6 +102,12 @@ class AfterEffectsHost(
         self.stub.open(filepath)
 
         return True
+
+    def create_new_workfile(self, new_workfile_context):
+        self.stub.new_project()
+
+    def workfile_has_unsaved_changes(self):
+        return not self.stub.is_saved()
 
     def get_current_workfile(self):
         try:
