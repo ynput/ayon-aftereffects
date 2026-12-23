@@ -85,9 +85,13 @@ def get_unique_item_name(items, name):
 
 def strip_loaded_icon(name: str) -> str:
     """Return an item name without its loaded or locked icon."""
-    return name.lstrip(
-        AfterEffectsServerStub.LOADED_ICON + AfterEffectsServerStub.LOCKED_ICON
-    )
+    for icon in (
+        AfterEffectsServerStub.LOADED_ICON,
+        AfterEffectsServerStub.LOCKED_ICON,
+    ):
+        if name.startswith(icon):
+            return name.removeprefix(icon)
+    return name
 
 
 def get_version_lock_name(name: str, locked: bool) -> str:

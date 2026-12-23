@@ -81,6 +81,9 @@ def open_project(monkeypatch):
         pytest.param("▼plate", False, "▼plate", id="never_locked"),
         pytest.param("my plate", False, "my plate", id="renamed_unlocked"),
         pytest.param("▼a🔒b▼c", True, "🔒a🔒b▼c", id="icons_inside_are_kept"),
+        pytest.param("▼🔒ref", True, "🔒🔒ref", id="lock_own_padlock"),
+        pytest.param("🔒🔒ref", False, "▼🔒ref", id="unlock_own_padlock"),
+        pytest.param("🔒▼ref", False, "▼▼ref", id="unlock_own_arrow"),
     ],
 )
 def test_name_for_lock_state(name, locked, expected):
