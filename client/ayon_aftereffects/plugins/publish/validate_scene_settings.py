@@ -83,8 +83,7 @@ class ValidateSceneSettings(
         self.log.debug(f"Found entity attributes: {expected_settings}")
 
         task_name: str = instance.data["task"]
-        if any(re.search(pattern, task_name)
-                for pattern in self.skip_resolution_check):
+        if self._is_resolution_skipped(task_name):
             self.log.debug(
                 f"Skipping resolution check for task name: {task_name}"
             )
@@ -186,7 +185,25 @@ class ValidateSceneSettings(
             )
 
     @classmethod
+    def _is_resolution_skipped(cls, task_name: str) -> bool:
+        return any(
+            re.search(pattern, task_name)
+            for pattern in cls.skip_resolution_check
+        )
+
+    @classmethod
     def repair(cls, instance):
         # settings fail - could fix it
         if os.path.exists(instance.data.get("source")):
-            set_settings(True, True, comp_ids=[instance.data["comp_id"]])
+            set_settings(
+                # duration is validated even when timelines are skipped
+                frames=True,
+                resolution=not cls._is_resolution_skipped(
+                    instance.data["task"]
+                ),
+                comp_ids=[instance.data["comp_id"]],
+                entity=(
+                    instance.data.get("taskEntity")
+                    or instance.data["folderEntity"]
+                ),
+            )
