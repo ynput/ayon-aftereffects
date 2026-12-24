@@ -1,4 +1,5 @@
 from ayon_aftereffects import api
+from ayon_aftereffects.api.lib import get_version_lock_name
 import ayon_api
 
 
@@ -83,7 +84,11 @@ class FileLoader(api.AfterEffectsLoader):
         )
         path = self.filepath_from_context(context)
 
-        stub.replace_item(item.id, path, stub.LOADED_ICON + loaded_item_name)
+        item_name = get_version_lock_name(
+            stub.LOADED_ICON + loaded_item_name,
+            container.get("version_locked") is True,
+        )
+        stub.replace_item(item.id, path, item_name)
         stub.imprint(
             item.id,
             {

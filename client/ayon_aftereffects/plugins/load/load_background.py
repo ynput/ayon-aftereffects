@@ -1,5 +1,8 @@
 from ayon_aftereffects import api
-from ayon_aftereffects.api.lib import get_background_layers
+from ayon_aftereffects.api.lib import (
+    get_background_layers,
+    get_version_lock_name,
+)
 
 
 class BackgroundLoader(api.AfterEffectsLoader):
@@ -62,9 +65,13 @@ class BackgroundLoader(api.AfterEffectsLoader):
         path = self.filepath_from_context(context)
 
         layers = get_background_layers(path)
+        item_name = get_version_lock_name(
+            stub.LOADED_ICON + loaded_item_name,
+            container.get("version_locked") is True,
+        )
         loaded_item = stub.reload_background(
             container["members"][1],
-            stub.LOADED_ICON + loaded_item_name,
+            item_name,
             layers
         )
 

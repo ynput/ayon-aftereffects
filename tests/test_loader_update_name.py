@@ -8,17 +8,25 @@ from fakes import ICON, FakeStub, make_context
 from ayon_aftereffects.plugins.load import load_background, load_file
 
 
-def update_file_loader(monkeypatch, stub, namespace, context):
+def update_file_loader(
+    monkeypatch, stub, namespace, context, **container_data
+):
     monkeypatch.setattr(
         load_file.FileLoader, "get_stub", staticmethod(lambda: stub)
     )
     loader = load_file.FileLoader()
     monkeypatch.setattr(loader, "filepath_from_context", lambda _: "/a.exr")
-    container = {"layer": SimpleNamespace(id=0), "namespace": namespace}
+    container = {
+        "layer": SimpleNamespace(id=0),
+        "namespace": namespace,
+        **container_data,
+    }
     loader.update(container, context)
 
 
-def update_background_loader(monkeypatch, stub, namespace, context):
+def update_background_loader(
+    monkeypatch, stub, namespace, context, **container_data
+):
     loader_cls = load_background.BackgroundLoader
     monkeypatch.setattr(loader_cls, "get_stub", staticmethod(lambda: stub))
     monkeypatch.setattr(load_background, "get_background_layers", lambda _: [])
@@ -28,6 +36,7 @@ def update_background_loader(monkeypatch, stub, namespace, context):
         "layer": SimpleNamespace(id=0),
         "namespace": namespace,
         "members": [0, 0],
+        **container_data,
     }
     loader.update(container, context)
 
