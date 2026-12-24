@@ -201,7 +201,7 @@ class RenderCreator(Creator):
     def _ensure_comp_in_render_queue(
         self, stub: object, comp_id: int, comp_name: str
     ) -> None:
-        """Ensure composition is present in After Effects render queue.
+        """Ensure composition is in the render queue with an output path.
 
         Args:
             stub (object): Connected After Effects server stub.
@@ -252,7 +252,9 @@ class RenderCreator(Creator):
         """Mirror the After Effects render queue into created instances.
 
         Compositions queued directly in After Effects gain an instance, and
-        instances whose composition left the queue are dropped.
+        instances whose composition left the queue are dropped. Queue items
+        without an output path get the default one, except for 'Use existing
+        frames', where only the artist knows the folder.
 
         Args:
             instances_by_comp_id (dict[int, CreatedInstance]): Already
@@ -270,8 +272,11 @@ class RenderCreator(Creator):
         queued_by_comp_id = {int(comp.id): comp for comp in queued_comps}
 
         for comp_id, comp in queued_by_comp_id.items():
-            if comp_id not in instances_by_comp_id:
+            instance = instances_by_comp_id.get(comp_id)
+            if instance is None:
                 self._create_instance_for_queued_comp(comp)
+            elif instance.creator_attributes["render_target"] != "frames":
+                self._complete_queue_item(comp)
 
         for comp_id, instance in instances_by_comp_id.items():
             if comp_id in queued_by_comp_id:
@@ -350,6 +355,24 @@ class RenderCreator(Creator):
         product_name = self._fill_composition(product_name, composition_name)
 
         self._add_new_instance(product_name, data)
+        self._complete_queue_item(comp)
+
+    def _complete_queue_item(self, comp):
+        """Set the output path of a queued composition if it has none.
+
+        Args:
+            comp (AEItem): Composition record from the render queue.
+        """
+        try:
+            self._ensure_comp_in_render_queue(
+                stub=api.get_stub(), comp_id=comp.id, comp_name=comp.name
+            )
+        except Exception:
+            # Publisher reset must survive, ValidateRenderQueue reports it
+            self.log.warning(
+                f"Cannot set the output path of '{comp.name}'.",
+                exc_info=True
+            )
 
     def update_instances(self, update_list):
         for created_inst, _changes in update_list:

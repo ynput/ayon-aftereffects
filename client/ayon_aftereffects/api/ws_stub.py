@@ -672,7 +672,10 @@ class AfterEffectsServerStub():
         return self._handle_return(res)
 
     def add_comp_to_render_queue(self, comp_id, output_path=None):
-        """Add a composition to render queue if it is not already queued.
+        """Make sure a composition is in render queue with an output path.
+
+        An item that is already queued only gets the paths it misses, and is
+        turned on to render when it got one.
 
         Args:
             comp_id: After Effects composition item id.

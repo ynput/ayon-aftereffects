@@ -636,6 +636,10 @@ function getRenderInfo(comp_id){
                     output_module.file = original_file_names[j-1];
                 }
 
+                if (!output_module.file){
+                    return _prepareError("Output To is not set in Render Queue for '" + comp_name + "'!");
+                }
+
                 var file_url = output_module.file.toString();
                 output_metadata.push(
                     JSON.stringify({
@@ -944,7 +948,7 @@ function _getRenderQueueItem(comp_id) {
     if (!_getComp(comp_id))
         return undefined;
 
-    for (i = 1; i <= app.project.renderQueue.numItems; ++i) {
+    for (var i = 1; i <= app.project.renderQueue.numItems; ++i) {
         var renderQueueItem = app.project.renderQueue.item(i);
         if (renderQueueItem.comp && renderQueueItem.comp.id == comp_id) {
             return renderQueueItem;
@@ -1069,21 +1073,23 @@ function _canEditOutput(renderQueueItem) {
     );
 }
 
-function _setOutputPath(comp_id, path) {
+function _setOutputPath(comp_id, path, only_missing) {
     /**
-     * Set output directory and file name for all output modules of a comp.
+     * Set output directory and file name for output modules of a comp.
      *
-     * Uses render queue item for `comp_id` and updates each output module with:
+     * Uses render queue item for `comp_id` and updates its output modules with:
      * - `Base Path`: `path` if provided, otherwise `<project_path>/output`
      * - `File Name`: decoded composition name
      *
      * Args:
      *    comp_id (int): Project item id of composition.
      *    path (str|undefined): Target output folder path.
+     *    only_missing (bool|undefined): Leave modules that have a file alone.
      * Returns:
-     *    (str): Prepared JSON response with boolean result.
+     *    (int): Number of output modules that were changed.
      */
     var renderQueueItem = _getRenderQueueItem(comp_id)
+    var changed = 0;
     var compName = renderQueueItem.comp.name;
     var basePath;
     if (path) {
@@ -1095,8 +1101,11 @@ function _setOutputPath(comp_id, path) {
         basePath = "".concat(Folder.myDocuments.fsName, "/", "output");
     }
 
-    for (i = 1; i <= renderQueueItem.numOutputModules; ++i) {
+    for (var i = 1; i <= renderQueueItem.numOutputModules; ++i) {
         var om = renderQueueItem.outputModule(i);
+        if (only_missing && om.file) {
+            continue;
+        }
         var fileName = File.decode(compName);
         var outputPath = new Folder(basePath);
         if (!outputPath.exists) {
@@ -1112,13 +1121,18 @@ function _setOutputPath(comp_id, path) {
         };
 
         om.setSettings(new_data);
+        changed += 1;
     }
-    return _prepareSingleValue(true);
+    return changed;
 }
 
 function addCompToRenderQueue(comp_id, output_path) {
     /**
-     * Add composition to render queue if not already queued.
+     * Make sure a composition is in the render queue with an output path.
+     *
+     * An item that is already queued only gets the paths it misses. AE keeps
+     * such an item unticked, so it is turned on once it has a path. An item
+     * that has its paths is left alone, the artist may have unticked it.
      *
      * Args:
      *    comp_id (int): Project item id of composition.
@@ -1128,9 +1142,13 @@ function addCompToRenderQueue(comp_id, output_path) {
      */
     var renderQueueItem = _getRenderQueueItem(comp_id)
     if (renderQueueItem) {
+        if (_canEditOutput(renderQueueItem) &&
+                _setOutputPath(comp_id, output_path, true) > 0) {
+            renderQueueItem.render = true;
+        }
         return _prepareSingleValue(true);
     }
-    comp = _getComp(comp_id)
+    var comp = _getComp(comp_id)
     if (comp && app.project.renderQueue.items.add(comp)) {
         _setOutputPath(comp_id, output_path);
         return _prepareSingleValue(true);

@@ -45,7 +45,8 @@ class CreateRenderPlugin(BaseSettingsModel):
             "list. Compositions queued directly in After Effects get a render "
             "instance with the default variant, and instances "
             "whose composition left the queue are removed. Sync runs when the "
-            "publisher is opened or refreshed."
+            "publisher is opened or refreshed. Queue items without an output "
+            "path get the default one, except for 'Use existing frames'."
         )
     )
     product_type_items: list[ProductTypeItemModel] = SettingsField(
