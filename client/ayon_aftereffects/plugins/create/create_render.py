@@ -40,6 +40,7 @@ class RenderCreator(Creator):
     mark_for_review = True
     use_composition_name = False
     force_setting_values = True
+    force_resolution = False
     rename_comp_to_product_name = True
     sync_with_render_queue = False
 
@@ -117,9 +118,8 @@ class RenderCreator(Creator):
 
             if self.rename_comp_to_product_name:
                 stub.rename_item(comp.id, comp_product_name)
-            if self.force_setting_values:
-                # Force fps, frame range and resolution of comp to match
-                # the target publish context attributes.
+            if self.force_setting_values or self.force_resolution:
+                # Force comp to match the target publish context attributes.
                 # Task is not required for an instance, so it may be not set
                 if instance_data.get("task"):
                     entity = self.create_context.get_task_entity(
@@ -131,8 +131,8 @@ class RenderCreator(Creator):
                         folder_path=instance_data["folderPath"]
                     )
                 set_settings(
-                    frames=True,
-                    resolution=True,
+                    frames=self.force_setting_values,
+                    resolution=self.force_resolution,
                     comp_ids=[comp.id],
                     print_msg=False,
                     entity=entity)

@@ -28,7 +28,24 @@ class CreateRenderPlugin(BaseSettingsModel):
         )
     )
     force_setting_values: bool = SettingsField(
-        True, title="Force resolution and duration values from Task")
+        True,
+        title="Force frame range and FPS from Task",
+        description=(
+            "Set the frame range and FPS of a composition from the task, or "
+            "from the folder when there is no task, when a render instance "
+            "is created."
+        )
+    )
+    force_resolution: bool = SettingsField(
+        False,
+        title="Force resolution from Task",
+        description=(
+            "Resize a composition to the resolution of the task, or of the "
+            "folder when there is no task, when a render instance is "
+            "created. Keep it off when artists work in a resolution of "
+            "their own."
+        )
+    )
     rename_comp_to_product_name: bool = SettingsField(
         True,
         title="Rename composition to product name",

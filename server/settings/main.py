@@ -62,6 +62,7 @@ DEFAULT_AFTEREFFECTS_SETTING = {
             "use_composition_name": False,
             "default_variants": ["Main"],
             "force_setting_values": True,
+            "force_resolution": False,
             "rename_comp_to_product_name": True,
             "sync_with_render_queue": False,
         }
