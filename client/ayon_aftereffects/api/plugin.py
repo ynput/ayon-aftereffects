@@ -5,7 +5,10 @@ from ayon_core.pipeline import LoaderPlugin
 from ayon_core.pipeline.load import LoadError
 
 from .launch_logic import get_stub
-from ayon_aftereffects.api.lib import get_unique_item_name
+from ayon_aftereffects.api.lib import (
+    get_unique_item_name,
+    strip_loaded_icon,
+)
 
 
 class AfterEffectsLoader(LoaderPlugin):
@@ -66,7 +69,7 @@ class AfterEffectsLoader(LoaderPlugin):
             return current_name
 
         existing_names = [
-            item.name.replace(stub.LOADED_ICON, "")
+            strip_loaded_icon(item.name)
             for item in stub.get_items(**self.loaded_items_filter)
         ]
         if self.unnumbered_first_item and base_name not in existing_names:

@@ -52,6 +52,8 @@ class AfterEffectsServerStub():
     """
     PUBLISH_ICON = '\u2117 '
     LOADED_ICON = '\u25bc'
+    # Replaces 'LOADED_ICON' while the loaded version is locked.
+    LOCKED_ICON = '\U0001f512'
 
     def __init__(self):
         self.websocketserver = WebServerTool.get_instance()
