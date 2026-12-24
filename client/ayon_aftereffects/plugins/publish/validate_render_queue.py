@@ -6,7 +6,7 @@ Requires:
 import pyblish.api
 
 from ayon_core.pipeline import PublishXmlValidationError
-from ayon_core.pipeline.publish import RepairAction
+from ayon_core.pipeline.publish import PublishError, RepairAction
 
 from ayon_aftereffects.api import get_stub
 
@@ -24,6 +24,8 @@ class ValidateRenderQueue(pyblish.api.InstancePlugin):
     reports it and offers a Repair:
         - more than one item: keeps one, removes the rest
         - no item: adds the composition to the Render Queue
+        - item without an output path: sets the default one, except for
+          'Use existing frames', where only the artist knows the folder
     """
 
     order = pyblish.api.ValidatorOrder
@@ -76,7 +78,15 @@ class ValidateRenderQueue(pyblish.api.InstancePlugin):
                 f"Added '{instance.data['comp_name']}' to the Render Queue."
             )
         else:
-            cls.log.warning(
-                "Nothing to repair automatically, check the Render Queue "
-                "item and its Output Module."
+            creator_attributes = instance.data["creator_attributes"]
+            if creator_attributes["render_target"] == "frames":
+                raise PublishError(
+                    "Set 'Output To' in the Render Queue to the folder of "
+                    "the existing frames, it cannot be guessed."
+                )
+            stub.add_comp_to_render_queue(comp_id)
+            # raises when the item has another problem than a missing path
+            stub.get_render_info(comp_id)
+            cls.log.info(
+                f"Set the output path of '{instance.data['comp_name']}'."
             )

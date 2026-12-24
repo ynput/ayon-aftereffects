@@ -48,7 +48,9 @@ The Render Queue item for composition **{comp_name}** couldn't be read:
 
 ### How to repair?
 
-Open *Window > Render Queue*, check the item and its Output Module, then refresh the publisher.
+- If *Output To* is not set, click **Repair** to set the default folder and file name, then **refresh** the publisher (circular arrow button).
+  - With *Use existing frames*, set *Output To* yourself to the folder that holds the rendered files.
+- For any other problem, open *Window > Render Queue*, check the item and its Output Module, then refresh the publisher.
 </description>
 </error>
 </root>
